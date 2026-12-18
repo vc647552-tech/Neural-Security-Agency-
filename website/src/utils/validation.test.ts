@@ -9,10 +9,7 @@ import {
   validateInquiryDraft,
   validateReportDraft,
 } from './validation';
-import {
-  DEVELOPER_SOURCE_ARCHIVE,
-  VERIFIED_LOCAL_BINARIES,
-} from '../data/releases';
+import { APP_DOWNLOADS } from '../data/releases';
 
 test('generateSafeDocId produces blueprint-compliant IDs', () => {
   const id = generateSafeDocId('report');
@@ -34,13 +31,13 @@ test('validateReportDraft rejects invalid notes or SHA-256 and accepts valid pay
   assert.equal(bad.valid, false);
 
   const ok = validateReportDraft({
-    sampleName: 'secure-linux-x64',
+    sampleName: 'Secure-x86_64.AppImage',
     platform: 'Linux x86_64',
     verdict: 'CLEAN',
     riskScore: 4.2,
     entropy: 5.91,
-    sha256Prefix: 'aedb55011d124c4cad240c3144d53ca3',
-    notes: 'Verified ELF binary passed all 6 built-in C17 QA tests.',
+    sha256Prefix: 'bebfbcf74cc2d92a66b28037e7e4bda1',
+    notes: 'Verified AppImage passed all 6 built-in C17 QA tests.',
     visibility: 'public',
   });
   assert.equal(ok.valid, true);
@@ -65,31 +62,22 @@ test('validateInquiryDraft rejects bad email or short summary and accepts valid 
   assert.equal(ok.valid, true);
 });
 
-test('all downloadable binaries & packages exist on disk with exact SHA-256, byte count, and zero build scripts', () => {
+test('all downloadable native apps exist on disk with exact SHA-256, byte count, and zero portable archives or scripts', () => {
   const downloadsDir = path.resolve(process.cwd(), 'website/public/downloads');
   const filesOnDisk = fs.readdirSync(downloadsDir);
 
   for (const fname of filesOnDisk) {
     assert.equal(/\.(bat|cmd|sh)$/i.test(fname), false, `Build script must not appear in downloads: ${fname}`);
+    assert.equal(/\.(tar\.gz|tgz|zip)$/i.test(fname), false, `Portable archive must not appear in downloads: ${fname}`);
   }
 
-  for (const item of VERIFIED_LOCAL_BINARIES) {
-    const binPath = path.join(downloadsDir, item.filename);
-    const binBuf = fs.readFileSync(binPath);
-    assert.equal(binBuf.length, item.binarySizeBytes);
-    const binHash = crypto.createHash('sha256').update(binBuf).digest('hex');
-    assert.equal(binHash, item.binarySha256);
+  assert.equal(APP_DOWNLOADS.length, 3);
 
-    const pkgPath = path.join(downloadsDir, item.packageFilename);
-    const pkgBuf = fs.readFileSync(pkgPath);
-    assert.equal(pkgBuf.length, item.packageSizeBytes);
-    const pkgHash = crypto.createHash('sha256').update(pkgBuf).digest('hex');
-    assert.equal(pkgHash, item.packageSha256);
+  for (const app of APP_DOWNLOADS) {
+    const appPath = path.join(downloadsDir, app.filename);
+    const appBuf = fs.readFileSync(appPath);
+    assert.equal(appBuf.length, app.sizeBytes);
+    const appHash = crypto.createHash('sha256').update(appBuf).digest('hex');
+    assert.equal(appHash, app.sha256);
   }
-
-  const srcPath = path.join(downloadsDir, DEVELOPER_SOURCE_ARCHIVE.filename);
-  const srcBuf = fs.readFileSync(srcPath);
-  assert.equal(srcBuf.length, DEVELOPER_SOURCE_ARCHIVE.sizeBytes);
-  const srcHash = crypto.createHash('sha256').update(srcBuf).digest('hex');
-  assert.equal(srcHash, DEVELOPER_SOURCE_ARCHIVE.sha256);
 });

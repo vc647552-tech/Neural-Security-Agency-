@@ -4,10 +4,9 @@ import { auth } from './firebase';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { TopBar } from './components/TopBar';
 import { HeroSection } from './components/HeroSection';
-import { ArchitectureVisualizer } from './components/ArchitectureVisualizer';
 import { DownloadsSection } from './components/DownloadsSection';
-import { SecurityDocsSection } from './components/SecurityDocsSection';
 import { ScannerLabSection } from './components/ScannerLabSection';
+import { SecurityDocsSection } from './components/SecurityDocsSection';
 import { PortalSection } from './components/PortalSection';
 import { Footer } from './components/Footer';
 
@@ -26,11 +25,10 @@ export const App: React.FC = () => {
 
   return (
     <ErrorBoundary>
-      <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+      <div className="min-h-screen flex flex-col bg-white text-slate-900">
         <TopBar />
         <main className="flex-1">
           <HeroSection />
-          <ArchitectureVisualizer />
           <DownloadsSection user={user} />
           <ScannerLabSection
             user={user}

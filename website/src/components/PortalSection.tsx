@@ -1,12 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  LogIn,
-  LogOut,
-  Send,
-  Shield,
-  Trash2,
-  UserCheck,
-} from 'lucide-react';
+import { LogIn, LogOut, Send, Trash2, UserCheck } from 'lucide-react';
 import { signInWithPopup, signOut, User } from 'firebase/auth';
 import {
   collection,
@@ -88,7 +81,6 @@ export const PortalSection: React.FC<PortalSectionProps> = ({
   const [loadingReports, setLoadingReports] = useState<boolean>(true);
   const [reportsError, setReportsError] = useState<string | null>(null);
 
-  // Enterprise / Build Inquiry form state
   const [organization, setOrganization] = useState('');
   const [contactEmail, setContactEmail] = useState('');
   const [targetPlatform, setTargetPlatform] = useState<InquiryPlatform>('Multi-Platform C17');
@@ -211,7 +203,7 @@ export const PortalSection: React.FC<PortalSectionProps> = ({
       }
     } catch (error) {
       setReportsError(
-        error instanceof Error ? error.message : 'Unable to load verification records.'
+        error instanceof Error ? error.message : 'Unable to load reports.'
       );
     } finally {
       setLoadingReports(false);
@@ -281,7 +273,7 @@ export const PortalSection: React.FC<PortalSectionProps> = ({
     if (!user) {
       setInquiryFeedback({
         type: 'error',
-        text: 'Please sign in with Google above before submitting an inquiry to Neural Security Agency.',
+        text: 'Sign in with Google above before sending an inquiry.',
       });
       return;
     }
@@ -305,7 +297,7 @@ export const PortalSection: React.FC<PortalSectionProps> = ({
       setScopeSummary('');
       setInquiryFeedback({
         type: 'success',
-        text: 'Security inquiry submitted and recorded in your private Neural Security Agency queue.',
+        text: 'Inquiry submitted.',
       });
       await loadPortalData();
     } catch (error) {
@@ -324,38 +316,32 @@ export const PortalSection: React.FC<PortalSectionProps> = ({
       : publicReports;
 
   return (
-    <section id="portal" className="py-16 lg:py-20 bg-white">
-      <div className="max-w-6xl mx-auto px-6 space-y-12">
-        {/* Firebase Account Bar */}
-        <div className="bg-slate-50 border border-slate-200 rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2 text-slate-950">
-              <Shield className="w-5 h-5 text-blue-700" />
-              <h2 className="text-xl font-bold tracking-tight">
-                Neural Security Agency Firebase Portal
-              </h2>
-            </div>
+    <section id="portal" className="py-12 lg:py-16 bg-white">
+      <div className="max-w-5xl mx-auto px-6 space-y-10">
+        <div className="pb-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="text-2xl font-bold tracking-tight text-slate-950">
+              Account & Saved Reports
+            </h2>
             <p className="text-sm text-slate-600">
-              Connected to Firebase project <code className="font-mono text-xs">{firebaseProjectId}</code>.
-              Sign in with Google to persist lab verification reports, record download receipts, and submit deployment
-              inquiries.
+              Firebase project <code className="font-mono text-xs">{firebaseProjectId}</code> · Sign in to save scan reports or request a custom build.
             </p>
           </div>
 
           <div className="shrink-0 flex items-center gap-3">
             {!authReady ? (
-              <span className="text-xs font-medium text-slate-500">Checking session...</span>
+              <span className="text-xs text-slate-500">Checking session...</span>
             ) : user ? (
               <div className="flex flex-wrap items-center gap-3">
-                <div className="inline-flex items-center gap-2 text-sm font-medium text-slate-800">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-800">
                   <UserCheck className="w-4 h-4 text-emerald-700" />
                   <span>{user.displayName || user.email}</span>
-                </div>
+                </span>
                 <button
                   type="button"
                   disabled={authBusy}
                   onClick={() => void handleSignOut()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Sign Out</span>
@@ -366,7 +352,7 @@ export const PortalSection: React.FC<PortalSectionProps> = ({
                 type="button"
                 disabled={authBusy}
                 onClick={() => void handleGoogleSignIn()}
-                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50 transition-colors whitespace-nowrap"
               >
                 <LogIn className="w-4 h-4" />
                 <span>{authBusy ? 'Connecting...' : 'Sign In with Google'}</span>
@@ -376,54 +362,32 @@ export const PortalSection: React.FC<PortalSectionProps> = ({
         </div>
 
         {authError && (
-          <p className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-4 py-3">
-            {authError}
-          </p>
+          <p className="text-xs text-rose-700">{authError}</p>
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-          {/* Verification Reports Feed */}
           <div className="lg:col-span-6 space-y-4">
-            <div className="space-y-1">
-              <h3 className="text-lg font-semibold text-slate-950">
-                Verification Reports Ledger
-              </h3>
-              <p className="text-sm text-slate-600">
-                Public community checks and your private Scanner Lab saves stored in Firestore.
-              </p>
-            </div>
+            <h3 className="text-base font-semibold text-slate-950">Saved Reports</h3>
 
             {loadingReports ? (
-              <div className="border border-slate-200 rounded-xl p-6 text-sm text-slate-500">
-                Loading verification reports from Firestore...
-              </div>
+              <p className="text-sm text-slate-500">Loading reports...</p>
             ) : reportsError ? (
-              <div className="border border-rose-200 bg-rose-50 rounded-xl p-5 text-sm text-rose-800">
-                {reportsError}
-              </div>
+              <p className="text-sm text-rose-700">{reportsError}</p>
             ) : visibleReports.length === 0 ? (
-              <div className="border border-slate-200 rounded-xl p-6 text-sm text-slate-600 space-y-2">
-                <p className="font-medium text-slate-900">No verification reports saved yet.</p>
-                <p>
-                  Sign in with Google and save a result from the Interactive Browser Inspection Lab above to publish or
-                  archive your first verification record.
-                </p>
-              </div>
+              <p className="text-sm text-slate-500">
+                No saved reports yet. Analyze a file in the Browser Scanner Lab above and save it here.
+              </p>
             ) : (
-              <div className="space-y-3">
+              <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl bg-white">
                 {visibleReports.map((rep) => (
-                  <div
-                    key={rep.id}
-                    className="border border-slate-200 rounded-xl p-4 bg-white space-y-2"
-                  >
+                  <div key={rep.id} className="p-4 space-y-1.5">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-slate-950 font-mono truncate">
                           {rep.sampleName}
                         </p>
                         <p className="text-xs text-slate-500">
-                          {rep.verdict} · {rep.riskScore.toFixed(1)}% risk · {rep.platform} · {rep.authorLabel} ·{' '}
-                          {rep.visibility}
+                          {rep.verdict} · {rep.riskScore.toFixed(1)}% · {rep.visibility}
                         </p>
                       </div>
                       {user && rep.authorId === user.uid && (
@@ -437,147 +401,118 @@ export const PortalSection: React.FC<PortalSectionProps> = ({
                         </button>
                       )}
                     </div>
-                    <p className="text-sm text-slate-700">{rep.notes}</p>
-                    <p className="text-[11px] font-mono text-slate-500 truncate tabular-nums">
-                      SHA-256: {rep.sha256Prefix}
-                    </p>
+                    <p className="text-xs text-slate-700">{rep.notes}</p>
                   </div>
                 ))}
               </div>
             )}
           </div>
 
-          {/* Enterprise / Custom Build Inquiry Form */}
-          <div className="lg:col-span-6 space-y-6">
-            <div className="border border-slate-200 rounded-xl p-6 bg-slate-50 space-y-5">
-              <div className="space-y-1">
-                <h3 className="text-lg font-semibold text-slate-950">
-                  Request Custom Build or Security Audit
-                </h3>
-                <p className="text-sm text-slate-600">
-                  Submit an air-gapped deployment or custom OS build request. Inquiry contact emails remain strictly
-                  private to your account.
-                </p>
-              </div>
-
-              <form onSubmit={(e) => void handleInquirySubmit(e)} noValidate className="space-y-4">
-                <div>
-                  <label
-                    htmlFor="inq-org"
-                    className="block text-xs font-semibold text-slate-700 mb-1"
-                  >
-                    Organization Name
-                  </label>
-                  <input
-                    id="inq-org"
-                    type="text"
-                    maxLength={120}
-                    value={organization}
-                    onChange={(e) => setOrganization(e.target.value)}
-                    placeholder="Northbridge Systems"
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label
-                      htmlFor="inq-email"
-                      className="block text-xs font-semibold text-slate-700 mb-1"
-                    >
-                      Contact Email
-                    </label>
-                    <input
-                      id="inq-email"
-                      type="email"
-                      maxLength={120}
-                      value={contactEmail}
-                      onChange={(e) => setContactEmail(e.target.value)}
-                      placeholder="security@company.example"
-                      className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="inq-platform"
-                      className="block text-xs font-semibold text-slate-700 mb-1"
-                    >
-                      Target Platform
-                    </label>
-                    <select
-                      id="inq-platform"
-                      value={targetPlatform}
-                      onChange={(e) => setTargetPlatform(e.target.value as InquiryPlatform)}
-                      className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900"
-                    >
-                      {ALLOWED_INQUIRY_PLATFORMS.map((p) => (
-                        <option key={p} value={p}>
-                          {p}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="inq-scope"
-                    className="block text-xs font-semibold text-slate-700 mb-1"
-                  >
-                    Deployment Scope & Requirements
-                  </label>
-                  <textarea
-                    id="inq-scope"
-                    rows={3}
-                    maxLength={1000}
-                    value={scopeSummary}
-                    onChange={(e) => setScopeSummary(e.target.value)}
-                    placeholder="Describe target architectures, offline scan constraints, or custom quarantine audit needs."
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900"
-                  />
-                </div>
-
-                {inquiryFeedback && (
-                  <p
-                    role="status"
-                    className={`text-xs font-medium ${
-                      inquiryFeedback.type === 'success' ? 'text-emerald-700' : 'text-rose-700'
-                    }`}
-                  >
-                    {inquiryFeedback.text}
-                  </p>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={inquiryBusy}
-                  className="inline-flex items-center justify-center gap-2 w-full px-4 py-2.5 text-sm font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50 transition-colors whitespace-nowrap"
-                >
-                  <Send className="w-4 h-4" />
-                  <span>{inquiryBusy ? 'Submitting...' : 'Submit Security Inquiry'}</span>
-                </button>
-              </form>
+          <div className="lg:col-span-6 space-y-5">
+            <div className="space-y-1">
+              <h3 className="text-base font-semibold text-slate-950">Request Custom Build</h3>
+              <p className="text-xs text-slate-600">
+                Need a custom OS target or audit? Send a request directly to Neural Security Agency.
+              </p>
             </div>
 
-            {user && myInquiries.length > 0 && (
-              <div className="border border-slate-200 rounded-xl p-5 space-y-3 bg-white">
-                <h4 className="text-sm font-semibold text-slate-950">Your Submitted Inquiries</h4>
-                <div className="space-y-2.5">
-                  {myInquiries.map((inq) => (
-                    <div
-                      key={inq.id}
-                      className="border border-slate-200 rounded-lg p-3 text-sm space-y-1"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-slate-900">{inq.organization}</span>
-                        <span className="text-xs font-mono text-slate-500">
-                          {inq.status} · {inq.targetPlatform}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-600">{inq.scopeSummary}</p>
-                    </div>
-                  ))}
+            <form onSubmit={(e) => void handleInquirySubmit(e)} noValidate className="space-y-3.5">
+              <div>
+                <label htmlFor="inq-org" className="block text-xs font-medium text-slate-700 mb-1">
+                  Organization Name
+                </label>
+                <input
+                  id="inq-org"
+                  type="text"
+                  maxLength={120}
+                  value={organization}
+                  onChange={(e) => setOrganization(e.target.value)}
+                  placeholder="Northbridge Systems"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label htmlFor="inq-email" className="block text-xs font-medium text-slate-700 mb-1">
+                    Contact Email
+                  </label>
+                  <input
+                    id="inq-email"
+                    type="email"
+                    maxLength={120}
+                    value={contactEmail}
+                    onChange={(e) => setContactEmail(e.target.value)}
+                    placeholder="security@company.example"
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900"
+                  />
                 </div>
+                <div>
+                  <label htmlFor="inq-platform" className="block text-xs font-medium text-slate-700 mb-1">
+                    Target Platform
+                  </label>
+                  <select
+                    id="inq-platform"
+                    value={targetPlatform}
+                    onChange={(e) => setTargetPlatform(e.target.value as InquiryPlatform)}
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900"
+                  >
+                    {ALLOWED_INQUIRY_PLATFORMS.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="inq-scope" className="block text-xs font-medium text-slate-700 mb-1">
+                  Requirements
+                </label>
+                <textarea
+                  id="inq-scope"
+                  rows={3}
+                  maxLength={1000}
+                  value={scopeSummary}
+                  onChange={(e) => setScopeSummary(e.target.value)}
+                  placeholder="Describe target OS, offline constraints, or build requirements."
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900"
+                />
+              </div>
+
+              {inquiryFeedback && (
+                <p
+                  role="status"
+                  className={`text-xs font-medium ${
+                    inquiryFeedback.type === 'success' ? 'text-emerald-700' : 'text-rose-700'
+                  }`}
+                >
+                  {inquiryFeedback.text}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={inquiryBusy}
+                className="inline-flex items-center justify-center gap-2 w-full px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 disabled:opacity-50 transition-colors"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{inquiryBusy ? 'Sending...' : 'Submit Security Inquiry'}</span>
+              </button>
+            </form>
+
+            {user && myInquiries.length > 0 && (
+              <div className="pt-3 border-t border-slate-200 space-y-2">
+                <p className="text-xs font-semibold text-slate-800">Your Requests</p>
+                {myInquiries.map((inq) => (
+                  <div key={inq.id} className="text-xs text-slate-600 flex justify-between gap-2">
+                    <span className="font-medium text-slate-900">{inq.organization}</span>
+                    <span className="font-mono text-slate-500">
+                      {inq.targetPlatform} · {inq.status}
+                    </span>
+                  </div>
+                ))}
               </div>
             )}
           </div>
