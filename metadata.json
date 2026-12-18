@@ -1,0 +1,5 @@
+{
+  "name": "Neural Security Agency — Secure",
+  "description": "Offline-first C17 defensive security scanner and Tiny-MLP engine with portable builds, interactive browser inspection lab, and Firebase-backed verification portal.",
+  "requestFramePermissions": []
+}

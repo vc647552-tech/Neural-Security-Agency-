@@ -1,0 +1,259 @@
+{
+  "entities": {
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Marker document identifying a trusted Neural Security Agency administrator UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "grantedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Non-PII workspace profile for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["member", "researcher"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "SecurityReport": {
+      "title": "SecurityReport",
+      "description": "Saved verification or interactive lab inspection report submitted by a verified user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "sampleName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["Linux x86_64", "Windows x64", "macOS ARM64/x64", "Browser Lab"]
+        },
+        "verdict": {
+          "type": "string",
+          "enum": ["CLEAN", "SUSPICIOUS", "MALICIOUS"]
+        },
+        "riskScore": {
+          "type": "number"
+        },
+        "entropy": {
+          "type": "number"
+        },
+        "sha256Prefix": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]+$"
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 500
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public", "private"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "authorId",
+        "authorLabel",
+        "sampleName",
+        "platform",
+        "verdict",
+        "riskScore",
+        "entropy",
+        "sha256Prefix",
+        "notes",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Inquiry": {
+      "title": "Inquiry",
+      "description": "Private enterprise security audit or deployment build inquiry.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requesterUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "organization": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "contactEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+        },
+        "targetPlatform": {
+          "type": "string",
+          "enum": ["Linux x86_64", "Windows x64", "macOS", "Multi-Platform C17"]
+        },
+        "scopeSummary": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["submitted", "reviewing", "resolved"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "requesterUid",
+        "organization",
+        "contactEmail",
+        "targetPlatform",
+        "scopeSummary",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DownloadLog": {
+      "title": "DownloadLog",
+      "description": "Immutable download receipt recorded for signed-in users.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "artifactId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_.\\-]+$"
+        },
+        "platform": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "artifactId", "platform", "sha256", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Admin role marker documents (read-only to owner/admin)."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Non-PII workspace profile for signed-in users."
+    },
+    "/securityReports/{reportId}": {
+      "schema": { "$ref": "#/entities/SecurityReport" },
+      "description": "Verification and lab inspection reports (public showcase or user-private)."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/Inquiry" },
+      "description": "Private enterprise security inquiries containing contact email."
+    },
+    "/downloadLogs/{logId}": {
+      "schema": { "$ref": "#/entities/DownloadLog" },
+      "description": "Immutable download receipts for portable build tracking."
+    }
+  }
+}

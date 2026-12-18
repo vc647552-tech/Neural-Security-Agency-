@@ -1,0 +1,10 @@
+2026-12-18T03:27:04 | QUARANTINE | id=0 | TOCTOU_ABORT | sha256=- | path=.nsa_qa_sandbox/q_sample.sh | TOCTOU check failed: file modified since scan
+2026-12-18T03:27:04 | QUARANTINE | id=1797564424060000 | OK | sha256=f81bbfddb2af0f22e0486f7ed06a065e5e2244d6bfd2e71380d555968f4f1715 | path=.nsa_qa_sandbox/q_sample.sh | Isolated in NSAQ vault (non-encrypted)
+2026-12-18T03:27:04 | RESTORE | id=1797564424060000 | DEST_EXISTS | sha256=f81bbfddb2af0f22e0486f7ed06a065e5e2244d6bfd2e71380d555968f4f1715 | path=.nsa_qa_sandbox/q_sample.sh | Destination file already exists (refusing overwrite)
+2026-12-18T03:27:04 | QUARANTINE | id=1797564424060001 | OK | sha256=e96b178c351d57d5ecce0b2bc20a0dc9434f710949f517d4ea19775f4d6c0c42 | path=.nsa_qa_sandbox/q_second.sh | Isolated in NSAQ vault (non-encrypted)
+2026-12-18T03:27:04 | RESTORE | id=1797564424060000 | OK | sha256=f81bbfddb2af0f22e0486f7ed06a065e5e2244d6bfd2e71380d555968f4f1715 | path=.nsa_qa_sandbox/q_sample.sh | Restored and SHA-256 verified
+2026-12-18T03:34:27 | QUARANTINE | id=0 | TOCTOU_ABORT | sha256=- | path=.nsa_qa_sandbox/q_sample.sh | TOCTOU check failed: file modified since scan
+2026-12-18T03:34:27 | QUARANTINE | id=1797564867060000 | OK | sha256=f81bbfddb2af0f22e0486f7ed06a065e5e2244d6bfd2e71380d555968f4f1715 | path=.nsa_qa_sandbox/q_sample.sh | Isolated in NSAQ vault (non-encrypted)
+2026-12-18T03:34:27 | RESTORE | id=1797564867060000 | DEST_EXISTS | sha256=f81bbfddb2af0f22e0486f7ed06a065e5e2244d6bfd2e71380d555968f4f1715 | path=.nsa_qa_sandbox/q_sample.sh | Destination file already exists (refusing overwrite)
+2026-12-18T03:34:27 | QUARANTINE | id=1797564867060001 | OK | sha256=e96b178c351d57d5ecce0b2bc20a0dc9434f710949f517d4ea19775f4d6c0c42 | path=.nsa_qa_sandbox/q_second.sh | Isolated in NSAQ vault (non-encrypted)
+2026-12-18T03:34:27 | RESTORE | id=1797564867060000 | OK | sha256=f81bbfddb2af0f22e0486f7ed06a065e5e2244d6bfd2e71380d555968f4f1715 | path=.nsa_qa_sandbox/q_sample.sh | Restored and SHA-256 verified

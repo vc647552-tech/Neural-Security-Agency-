@@ -1,0 +1,262 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 0 / Phase 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Phase 3: Reusable hardened primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'vc647552@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Pillar 2: Validation Blueprints matching firebase-blueprint.json verbatim
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && data.role is string
+        && data.role in ['member', 'researcher']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSecurityReport(data) {
+      return data.keys().hasAll([
+          'id', 'authorId', 'authorLabel', 'sampleName', 'platform',
+          'verdict', 'riskScore', 'entropy', 'sha256Prefix',
+          'notes', 'visibility', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'authorId', 'authorLabel', 'sampleName', 'platform',
+          'verdict', 'riskScore', 'entropy', 'sha256Prefix',
+          'notes', 'visibility', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.authorId)
+        && data.authorLabel is string
+        && data.authorLabel.size() >= 1
+        && data.authorLabel.size() <= 80
+        && data.sampleName is string
+        && data.sampleName.size() >= 1
+        && data.sampleName.size() <= 120
+        && data.platform is string
+        && data.platform in ['Linux x86_64', 'Windows x64', 'macOS ARM64/x64', 'Browser Lab']
+        && data.verdict is string
+        && data.verdict in ['CLEAN', 'SUSPICIOUS', 'MALICIOUS']
+        && (data.riskScore is int || data.riskScore is float)
+        && data.riskScore >= 0 && data.riskScore <= 100
+        && (data.entropy is int || data.entropy is float)
+        && data.entropy >= 0 && data.entropy <= 8
+        && data.sha256Prefix is string
+        && data.sha256Prefix.size() >= 16
+        && data.sha256Prefix.size() <= 64
+        && data.sha256Prefix.matches('^[a-f0-9]+$')
+        && data.notes is string
+        && data.notes.size() >= 3
+        && data.notes.size() <= 500
+        && data.visibility is string
+        && data.visibility in ['public', 'private']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInquiry(data) {
+      return data.keys().hasAll([
+          'id', 'requesterUid', 'organization', 'contactEmail',
+          'targetPlatform', 'scopeSummary', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'requesterUid', 'organization', 'contactEmail',
+          'targetPlatform', 'scopeSummary', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.requesterUid)
+        && data.organization is string
+        && data.organization.size() >= 2
+        && data.organization.size() <= 120
+        && data.contactEmail is string
+        && data.contactEmail.size() >= 5
+        && data.contactEmail.size() <= 120
+        && data.contactEmail.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && data.targetPlatform is string
+        && data.targetPlatform in ['Linux x86_64', 'Windows x64', 'macOS', 'Multi-Platform C17']
+        && data.scopeSummary is string
+        && data.scopeSummary.size() >= 10
+        && data.scopeSummary.size() <= 1000
+        && data.status is string
+        && data.status in ['submitted', 'reviewing', 'resolved']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDownloadLog(data) {
+      return data.keys().hasAll(['id', 'userId', 'artifactId', 'platform', 'sha256', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'artifactId', 'platform', 'sha256', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && data.artifactId is string
+        && data.artifactId.size() >= 2
+        && data.artifactId.size() <= 80
+        && data.artifactId.matches('^[a-zA-Z0-9_.\\-]+$')
+        && data.platform is string
+        && data.platform.size() >= 2
+        && data.platform.size() <= 64
+        && data.sha256 is string
+        && data.sha256.size() == 64
+        && data.sha256.matches('^[a-f0-9]+$')
+        && data.createdAt is timestamp;
+    }
+
+    // Collection: admins/{adminId}
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (adminId == request.auth.uid || isAdmin());
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // Collection: users/{userId}
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Collection: securityReports/{reportId}
+    match /securityReports/{reportId} {
+      allow get: if isValidId(reportId) && (
+        existing().visibility == 'public' ||
+        (isSignedIn() && (existing().authorId == request.auth.uid || isAdmin()))
+      );
+      allow list: if (resource.data.visibility == 'public')
+        || (isSignedIn() && (resource.data.authorId == request.auth.uid || isAdmin()));
+      allow create: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidSecurityReport(incoming())
+        && incoming().id == reportId
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidSecurityReport(incoming())
+        && incoming().id == existing().id
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().authorId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'visibility', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerifiedUser()
+        && isValidId(reportId)
+        && (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    // Collection: inquiries/{inquiryId} (PII restricted strictly to owner or admin)
+    match /inquiries/{inquiryId} {
+      allow get: if isSignedIn()
+        && isValidId(inquiryId)
+        && (existing().requesterUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn()
+        && (resource.data.requesterUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(inquiryId)
+        && isValidInquiry(incoming())
+        && incoming().id == inquiryId
+        && incoming().requesterUid == request.auth.uid
+        && incoming().status == 'submitted'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(inquiryId)
+        && isValidInquiry(incoming())
+        && incoming().id == existing().id
+        && incoming().requesterUid == existing().requesterUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().requesterUid == request.auth.uid
+            && existing().status != 'resolved'
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'organization', 'contactEmail', 'targetPlatform', 'scopeSummary', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerifiedUser()
+        && isValidId(inquiryId)
+        && (existing().requesterUid == request.auth.uid || isAdmin());
+    }
+
+    // Collection: downloadLogs/{logId}
+    match /downloadLogs/{logId} {
+      allow get: if isSignedIn()
+        && isValidId(logId)
+        && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn()
+        && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(logId)
+        && isValidDownloadLog(incoming())
+        && incoming().id == logId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser()
+        && isValidId(logId)
+        && (existing().userId == request.auth.uid || isAdmin());
+    }
+  }
+}
