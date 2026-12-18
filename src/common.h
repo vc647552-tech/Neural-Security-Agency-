@@ -15,7 +15,10 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
 #include <math.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -30,13 +33,13 @@
   #include <windows.h>
   #include <direct.h>
   #include <io.h>
+  #include <sys/stat.h>
   #define nsa_mkdir(p) _mkdir(p)
 #else
   #define NSA_OS_WINDOWS 0
   #define NSA_PATH_SEP '/'
   #define NSA_PATH_SEP_STR "/"
   #include <dirent.h>
-  #include <limits.h>
   #include <sys/stat.h>
   #include <sys/types.h>
   #include <unistd.h>
@@ -45,15 +48,35 @@
 
 #define NSA_APP_NAME      "Secure"
 #define NSA_ORG_NAME      "Neural Security Agency"
-#define NSA_APP_VERSION   "1.0.0"
+#define NSA_APP_VERSION   "1.1.0"
 
 #define NSA_MAX_PATH      1024
-#define NSA_MAX_REASON    512
+#define NSA_MAX_REASON    768
 #define NSA_CHUNK_SIZE    65536U  /* 64 KB constant streaming buffer */
-#define NSA_MAX_THREATS   2048
+#define NSA_OVERLAP_SIZE  128U    /* Cross-chunk boundary pattern overlap */
+#define NSA_MAX_THREATS   4096
+
+/* Meaningful process exit codes for CLI & automation */
+typedef enum {
+    NSA_EXIT_CLEAN      = 0,
+    NSA_EXIT_THREATS    = 1,
+    NSA_EXIT_ERROR      = 2,
+    NSA_EXIT_BAD_ARGS   = 3,
+    NSA_EXIT_CANCELLED  = 4
+} NsaExitCode;
+
+/* File identity snapshot for TOCTOU verification */
+typedef struct {
+    bool valid;
+    uint64_t size_bytes;
+    int64_t mtime_sec;
+    uint64_t dev_id;
+    uint64_t inode_id;
+} NsaFileIdentity;
 
 /* Terminal ANSI color helpers (gracefully toggleable) */
 extern bool g_nsa_use_color;
+extern volatile sig_atomic_t g_nsa_cancelled;
 
 #define CLR_RESET   (g_nsa_use_color ? "\033[0m"  : "")
 #define CLR_BOLD    (g_nsa_use_color ? "\033[1m"  : "")
@@ -126,19 +149,128 @@ static inline const char *nsa_basename(const char *path) {
     return p ? (p + 1) : path;
 }
 
-static inline void nsa_join_path(char *out, size_t out_sz, const char *dir, const char *name) {
-    if (!out || out_sz == 0) return;
-    size_t dlen = dir ? strlen(dir) : 0;
-    if (dlen == 0) {
-        nsa_strlcpy(out, name ? name : "", out_sz);
-        return;
+/* Safe path join with explicit truncation detection */
+static inline bool nsa_join_path(char *out, size_t out_sz, const char *dir, const char *name) {
+    if (!out || out_sz == 0 || !name) return false;
+    size_t nlen = strlen(name);
+    if (!dir || dir[0] == '\0') {
+        if (nlen >= out_sz) {
+            out[0] = '\0';
+            return false;
+        }
+        memcpy(out, name, nlen + 1);
+        return true;
     }
-    char last = dir[dlen - 1];
-    if (last == '/' || last == '\\') {
-        snprintf(out, out_sz, "%s%s", dir, name ? name : "");
-    } else {
-        snprintf(out, out_sz, "%s%c%s", dir, NSA_PATH_SEP, name ? name : "");
+    size_t dlen = strlen(dir);
+    bool has_sep = (dir[dlen - 1] == '/' || dir[dlen - 1] == '\\');
+    size_t need = dlen + (has_sep ? 0U : 1U) + nlen + 1U;
+    if (need > out_sz) {
+        out[0] = '\0';
+        return false;
     }
+    memcpy(out, dir, dlen);
+    size_t pos = dlen;
+    if (!has_sep) {
+        out[pos++] = NSA_PATH_SEP;
+    }
+    memcpy(out + pos, name, nlen + 1);
+    return true;
+}
+
+/* Validate path string (reject empty, embedded NUL/control chars, or overlong paths) */
+static inline bool nsa_validate_path_str(const char *path) {
+    if (!path || path[0] == '\0') return false;
+    size_t len = strlen(path);
+    if (len >= NSA_MAX_PATH) return false;
+    for (size_t i = 0; i < len; i++) {
+        unsigned char c = (unsigned char)path[i];
+        if (c < 0x20U) return false;
+    }
+    return true;
+}
+
+/* Strictly parse unsigned 64-bit integer (> 0 when allow_zero == false) */
+static inline bool nsa_parse_u64(const char *s, bool allow_zero, uint64_t *out_val) {
+    if (!s || *s == '\0' || !out_val) return false;
+    if (s[0] == '-' || s[0] == '+') return false;
+    for (size_t i = 0; s[i] != '\0'; i++) {
+        if (!isdigit((unsigned char)s[i])) return false;
+    }
+    errno = 0;
+    char *endp = NULL;
+    unsigned long long val = strtoull(s, &endp, 10);
+    if (errno == ERANGE || !endp || *endp != '\0') return false;
+    if (!allow_zero && val == 0ULL) return false;
+    *out_val = (uint64_t)val;
+    return true;
+}
+
+/* Monotonic wall-clock timestamp in seconds */
+static inline double nsa_monotonic_sec(void) {
+#if NSA_OS_WINDOWS
+    LARGE_INTEGER freq, cnt;
+    if (QueryPerformanceFrequency(&freq) && QueryPerformanceCounter(&cnt) && freq.QuadPart > 0) {
+        return (double)cnt.QuadPart / (double)freq.QuadPart;
+    }
+    return (double)GetTickCount64() / 1000.0;
+#else
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
+        return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+    }
+    return (double)clock() / (double)CLOCKS_PER_SEC;
+#endif
+}
+
+/* Capture file identity without following symlinks on POSIX */
+static inline bool nsa_stat_regular_nofollow(const char *path, NsaFileIdentity *out_id, bool *out_is_symlink) {
+    if (out_is_symlink) *out_is_symlink = false;
+    if (!nsa_validate_path_str(path)) return false;
+#if NSA_OS_WINDOWS
+    DWORD attrs = GetFileAttributesA(path);
+    if (attrs == INVALID_FILE_ATTRIBUTES) return false;
+    if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) {
+        if (out_is_symlink) *out_is_symlink = true;
+        return false;
+    }
+    if (attrs & FILE_ATTRIBUTE_DIRECTORY) return false;
+    struct _stat64 st;
+    if (_stat64(path, &st) != 0) return false;
+    if (out_id) {
+        out_id->valid = true;
+        out_id->size_bytes = (st.st_size >= 0) ? (uint64_t)st.st_size : 0ULL;
+        out_id->mtime_sec = (int64_t)st.st_mtime;
+        out_id->dev_id = (uint64_t)st.st_dev;
+        out_id->inode_id = (uint64_t)st.st_ino;
+    }
+    return true;
+#else
+    struct stat st;
+    if (lstat(path, &st) != 0) return false;
+    if (S_ISLNK(st.st_mode)) {
+        if (out_is_symlink) *out_is_symlink = true;
+        return false;
+    }
+    if (!S_ISREG(st.st_mode)) return false;
+    if (out_id) {
+        out_id->valid = true;
+        out_id->size_bytes = (st.st_size >= 0) ? (uint64_t)st.st_size : 0ULL;
+        out_id->mtime_sec = (int64_t)st.st_mtime;
+        out_id->dev_id = (uint64_t)st.st_dev;
+        out_id->inode_id = (uint64_t)st.st_ino;
+    }
+    return true;
+#endif
+}
+
+static inline bool nsa_identity_matches(const NsaFileIdentity *a, const NsaFileIdentity *b) {
+    if (!a || !b || !a->valid || !b->valid) return false;
+    if (a->size_bytes != b->size_bytes) return false;
+    if (a->mtime_sec != b->mtime_sec) return false;
+#if !NSA_OS_WINDOWS
+    if (a->dev_id != b->dev_id || a->inode_id != b->inode_id) return false;
+#endif
+    return true;
 }
 
 static inline void nsa_init_console(void) {

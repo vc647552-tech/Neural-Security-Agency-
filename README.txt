@@ -1,73 +1,71 @@
 ================================================================================
-SECURE - Offline Tiny-AI Antivirus & Behavioral Scanner
+SECURE - Offline Tiny-AI Antivirus & Defensive Security Platform
 Organization : Neural Security Agency
+Version      : 1.1.0
 License      : MIT License (see LICENSE)
-Language     : 100% Standard C (C17) - Zero External APIs, Zero Scripts
-Platforms    : Linux, Windows (MinGW/MSVC), Unix/macOS
+Language     : 100% Standard C (C17) - Zero External APIs
 ================================================================================
 
 OVERVIEW
 --------
-Secure is a lightweight, fully offline security scanner built in pure C by
-Neural Security Agency. It detects viruses, malware, obfuscated payloads,
-suspicious behavioral patterns, and disguised executables using an embedded
-tiny neural network classifier combined with Shannon entropy analysis,
-binary header inspection, and pure-C SHA-256 signature checks.
+Secure is a lightweight, offline-first defensive security scanner written in
+standard C17 by Neural Security Agency. It inspects files in read-only mode
+using modular detection layers:
+  1. Hash & Signature Detection (pure C FIPS 180-4 SHA-256 + EICAR signature)
+  2. File-Format & Masquerading Inspection (ELF/PE/Mach-O/Shebang vs extension)
+  3. Shannon Entropy & Chunk Variance Analysis
+  4. Sliding-Window Static Heuristic Indicators (handles 64 KB chunk boundaries)
+  5. Versioned Offline Tiny-MLP Classifier (heuristic baseline weights, v1.1)
+  6. Central Risk Aggregation Layer (separates deterministic & ML scores)
 
-Safety First (Non-Destructive):
-Secure NEVER deletes or modifies files automatically. Every detected threat
-is clearly explained with its risk level, confidence score, and behavioral
-reasons. You choose for each item whether to Delete, Quarantine, or Ignore.
+SAFETY & QUARANTINE NOTICE
+--------------------------
+- Non-Destructive Scanning: Scans NEVER delete or modify files automatically.
+- Transaction-Safe Quarantine: Files are verified before and after writing to
+  ".nsa_quarantine/" inside an NSAQ1 container with atomic manifest updates,
+  automatic manifest.bak crash recovery, TOCTOU checks, and an audit.log.
+- NOT CRYPTOGRAPHIC ENCRYPTION: Quarantined payloads use restricted file
+  permissions (0700/0600 on POSIX) and execution-neutralizing XOR 0xA7 byte
+  masking so they cannot run. They are NOT encrypted.
+- Honest Hash Reporting: Fast and Balanced modes report a partial prefix hash
+  clearly labeled as partial; Deep mode (or --full-hash) computes and reports
+  the complete file SHA-256.
 
-THREE SCAN LEVELS
------------------
-1. Quick Scan  (--quick)
-   Fast inspection of high-risk user/system locations (Downloads, Temp,
-   Desktop, Startup paths, and shallow directory levels) using fast header
-   and initial-chunk neural analysis.
+BUILD INSTRUCTIONS
+------------------
+Using Make (Linux / macOS / Unix):
+  make
+  make test
+  make sanitize
 
-2. Full Scan   (--full)
-   Comprehensive recursive scan across the system/drive (safely skipping
-   virtual kernel filesystems such as /proc, /sys, /dev, /run on Linux)
-   with deep chunk-by-chunk inspection and SHA-256 hashing.
+Using CMake:
+  cmake -B build && cmake --build build
+  ctest --test-dir build --output-on-failure
 
-3. Custom Scan (--custom <path>)
-   Scan any specific file or directory of your choice, with selectable
-   depth/speed profiles.
+Direct GCC (Linux / MinGW Windows):
+  gcc -std=c17 -O2 -Wall -Wextra -Werror src/*.c -lm -o secure
 
-SPEED & DEPTH PROFILES
+CLI USAGE & EXIT CODES
 ----------------------
-- Fast     (--speed fast)     : Header + first 64 KB inspection, shallow depth
-- Balanced (--speed balanced) : Multi-chunk inspection (up to 4 MB), standard
-- Deep     (--speed deep)     : Full-file byte stream + entropy variance + SHA-256
+  ./secure                              Interactive menu
+  ./secure --quick                      Quick Scan (high-risk user/temp paths)
+  ./secure --full                       Full System Scan
+  ./secure --custom <path>              Custom File/Folder Scan
+  ./secure --speed fast|balanced|deep   Override inspection depth/speed
+  ./secure --full-hash                  Force complete SHA-256 on all files
+  ./secure --json                       Emit structured JSON scan report
+  ./secure --no-prompt                  Print findings without remediation prompt
+  ./secure --quarantine-list            List quarantined entries
+  ./secure --quarantine-verify          Verify SHA-256 integrity of vault files
+  ./secure --restore <id> [--overwrite] Restore quarantined file safely
+  ./secure --quarantine-delete <id>     Permanently delete a quarantined item
+  ./secure --model-info                 Show ML model version and provenance
+  ./secure --self-test                  Run built-in C QA & security tests
 
-BUILD INSTRUCTIONS (100% C Compiler Only)
------------------------------------------
-Linux / macOS / Unix:
-  gcc -std=c17 -O2 -Wall -Wextra src/*.c -lm -o secure
-
-Windows (MinGW-w64 / GCC):
-  gcc -std=c17 -O2 -Wall -Wextra src\*.c -lm -o secure.exe
-
-USAGE
------
-Interactive Menu:
-  ./secure
-
-Command-Line Options:
-  ./secure --quick [--speed fast|balanced|deep]
-  ./secure --full  [--speed fast|balanced|deep]
-  ./secure --custom <file_or_dir> [--speed fast|balanced|deep]
-  ./secure --quarantine-list
-  ./secure --restore <quarantine_id>
-  ./secure --self-test
-  ./secure --help
-
-NOTES
------
-- Operates 100% offline with zero network calls or external APIs.
-- Quarantined files are safely isolated inside ".nsa_quarantine/" with
-  obfuscated storage and non-executable permissions so they cannot run.
-- Original files remain untouched unless you explicitly confirm deletion
-  or quarantine.
+Exit Codes:
+  0 = Clean scan / success
+  1 = Threats detected
+  2 = Scan error / incomplete operation
+  3 = Invalid CLI arguments
+  4 = Scan cancelled (SIGINT)
 ================================================================================

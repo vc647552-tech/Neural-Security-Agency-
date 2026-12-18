@@ -1,6 +1,6 @@
 /*
  * Neural Security Agency - Secure
- * Offline Tiny Neural Network & Behavioral Heuristic Engine
+ * Versioned Offline Tiny-MLP Classifier (Heuristic Baseline Weights)
  * Copyright (c) 2026 Neural Security Agency
  * Licensed under the MIT License.
  */
@@ -13,6 +13,7 @@
 #define NSA_NUM_FEATURES 8
 #define NSA_HIDDEN_NODES 10
 #define NSA_OUTPUT_NODES 3
+#define NSA_MODEL_VERSION "nsa-mlp-v1.1-heuristic-baseline"
 
 typedef enum {
     NSA_VERDICT_CLEAN = 0,
@@ -20,37 +21,36 @@ typedef enum {
     NSA_VERDICT_MALICIOUS = 2
 } NsaThreatVerdict;
 
-typedef enum {
-    NSA_SPEED_FAST = 0,      /* Shallow depth, fast initial scan */
-    NSA_SPEED_BALANCED = 1,  /* Standard multi-chunk depth */
-    NSA_SPEED_DEEP = 2       /* Full stream, forensic entropy & SHA-256 */
-} NsaScanSpeed;
+typedef struct {
+    double suspicious_threshold; /* Default 38.0 */
+    double malicious_threshold;  /* Default 72.0 */
+} NsaAiThresholds;
 
 typedef struct {
-    double features[NSA_NUM_FEATURES];
-    double prob_clean;
-    double prob_suspicious;
-    double prob_malicious;
-    double risk_percent;        /* 0.0 to 100.0 */
-    double shannon_entropy;     /* 0.0 to 8.0 bits/byte */
-    double max_chunk_entropy;   /* Peak entropy observed across chunks */
-    NsaThreatVerdict verdict;
-    char reasons[NSA_MAX_REASON];
-} NsaNeuralResult;
+    char model_version[64];
+    bool is_pretrained_heuristic; /* True: fixed heuristic weights, not dataset-trained */
+    bool numerical_valid;
+    double normalized_features[NSA_NUM_FEATURES];
+    double raw_logits[NSA_OUTPUT_NODES];
+    double class_scores[NSA_OUTPUT_NODES]; /* Softmax output (uncalibrated relative score) */
+    double ml_risk_score;                  /* 0.0 to 100.0 uncalibrated ML risk score */
+    NsaThreatVerdict ml_verdict;
+    int top_feature_index;
+} NsaMlPrediction;
 
-/* Compute Shannon entropy [0.0, 8.0] from a 256-entry byte histogram */
-double nsa_entropy_from_hist(const uint64_t hist[256], uint64_t total_bytes);
+NsaAiThresholds nsa_ai_default_thresholds(void);
+bool nsa_ai_validate_thresholds(const NsaAiThresholds *th);
 
-/* Run pure-C feed-forward MLP neural network on normalized feature vector */
-void nsa_neural_classify(const double features[NSA_NUM_FEATURES], NsaNeuralResult *out);
+/* Validate and clamp inputs to [0.0, 1.0]; returns false if any input is NaN/Inf */
+bool nsa_ai_normalize_features(const double raw_in[NSA_NUM_FEATURES],
+                               double norm_out[NSA_NUM_FEATURES]);
 
-/* Full offline inspection of a file stream (read-only, constant memory) */
-bool nsa_analyze_file(const char *filepath,
-                      NsaScanSpeed speed,
-                      uint64_t *out_size,
-                      char out_sha256[65],
-                      NsaNeuralResult *out_result);
+/* Run numerically-validated 2-layer MLP forward pass */
+bool nsa_ai_predict(const double raw_features[NSA_NUM_FEATURES],
+                    const NsaAiThresholds *thresholds,
+                    NsaMlPrediction *out_pred);
 
+const char *nsa_feature_name(int index);
 const char *nsa_verdict_str(NsaThreatVerdict v);
 
 #endif /* NSA_NEURAL_AI_H */

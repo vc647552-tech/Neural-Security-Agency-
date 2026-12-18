@@ -8,7 +8,7 @@
 #ifndef NSA_SCANNER_H
 #define NSA_SCANNER_H
 
-#include "neural_ai.h"
+#include "detector.h"
 
 typedef enum {
     NSA_LEVEL_QUICK = 1,
@@ -18,19 +18,28 @@ typedef enum {
 
 typedef struct {
     char path[NSA_MAX_PATH];
-    char sha256[65];
-    uint64_t size_bytes;
-    NsaNeuralResult ai;
+    NsaDetectionResult result;
 } NsaThreatFinding;
 
 typedef struct {
     NsaThreatFinding *items;
     size_t count;
     size_t capacity;
+    bool findings_truncated;
+
     uint64_t files_scanned;
     uint64_t dirs_visited;
     uint64_t files_skipped;
+    uint64_t skipped_symlinks;
+    uint64_t skipped_permissions;
+    uint64_t skipped_truncated_paths;
+    uint64_t read_errors;
+    uint64_t bytes_read;
     uint64_t bytes_inspected;
+    int max_depth_reached;
+
+    bool cancelled;
+    bool fatal_error;
     double elapsed_sec;
 } NsaScanReport;
 
@@ -38,13 +47,15 @@ typedef struct {
     NsaScanLevel level;
     NsaScanSpeed speed;
     const char *custom_path;
+    bool force_full_hash;
     bool quiet;
+    NsaAiThresholds thresholds;
 } NsaScanOptions;
 
 void nsa_report_init(NsaScanReport *report);
 void nsa_report_free(NsaScanReport *report);
 
-/* Execute scan non-destructively (never modifies or deletes files) */
+/* Execute scan non-destructively (read-only; never modifies or deletes files) */
 bool nsa_run_scan(const NsaScanOptions *opts, NsaScanReport *report);
 
 const char *nsa_level_str(NsaScanLevel level);

@@ -1,20 +1,20 @@
 /*
  * Neural Security Agency - Secure
- * Pure C FIPS 180-4 SHA-256 Implementation
+ * Pure C FIPS 180-4 SHA-256 & File Integrity Implementation
  * Copyright (c) 2026 Neural Security Agency
  * Licensed under the MIT License.
  */
 
+#include "common.h"
 #include "sha256.h"
-#include <string.h>
 
-#define ROTR(a, b) (((a) >> (b)) | ((a) << (32 - (b))))
+#define ROTR(a, b) (((a) >> (b)) | ((a) << (32U - (b))))
 #define CH(x, y, z)  (((x) & (y)) ^ (~(x) & (z)))
 #define MAJ(x, y, z) (((x) & (y)) ^ ((x) & (z)) ^ ((y) & (z)))
-#define EP0(x)  (ROTR(x, 2) ^ ROTR(x, 13) ^ ROTR(x, 22))
-#define EP1(x)  (ROTR(x, 6) ^ ROTR(x, 11) ^ ROTR(x, 25))
-#define SIG0(x) (ROTR(x, 7) ^ ROTR(x, 18) ^ ((x) >> 3))
-#define SIG1(x) (ROTR(x, 17) ^ ROTR(x, 19) ^ ((x) >> 10))
+#define EP0(x)  (ROTR(x, 2U) ^ ROTR(x, 13U) ^ ROTR(x, 22U))
+#define EP1(x)  (ROTR(x, 6U) ^ ROTR(x, 11U) ^ ROTR(x, 25U))
+#define SIG0(x) (ROTR(x, 7U) ^ ROTR(x, 18U) ^ ((x) >> 3U))
+#define SIG1(x) (ROTR(x, 17U) ^ ROTR(x, 19U) ^ ((x) >> 10U))
 
 static const uint32_t K[64] = {
     0x428a2f98U, 0x71374491U, 0xb5c0fbcfU, 0xe9b5dba5U,
@@ -80,6 +80,7 @@ static void nsa_sha256_transform(NsaSha256Ctx *ctx, const uint8_t data[64]) {
 }
 
 void nsa_sha256_init(NsaSha256Ctx *ctx) {
+    if (!ctx) return;
     ctx->datalen = 0;
     ctx->bitlen = 0;
     ctx->state[0] = 0x6a09e667U;
@@ -93,18 +94,20 @@ void nsa_sha256_init(NsaSha256Ctx *ctx) {
 }
 
 void nsa_sha256_update(NsaSha256Ctx *ctx, const uint8_t *data, size_t len) {
+    if (!ctx || (!data && len > 0)) return;
     for (size_t i = 0; i < len; i++) {
         ctx->data[ctx->datalen] = data[i];
         ctx->datalen++;
         if (ctx->datalen == 64) {
             nsa_sha256_transform(ctx, ctx->data);
-            ctx->bitlen += 512;
+            ctx->bitlen += 512ULL;
             ctx->datalen = 0;
         }
     }
 }
 
 void nsa_sha256_final(NsaSha256Ctx *ctx, uint8_t hash[32]) {
+    if (!ctx || !hash) return;
     size_t i = ctx->datalen;
 
     if (ctx->datalen < 56) {
@@ -143,4 +146,62 @@ void nsa_sha256_to_hex(const uint8_t hash[32], char hex_out[65]) {
         hex_out[i * 2 + 1] = hex[hash[i] & 0x0fU];
     }
     hex_out[64] = '\0';
+}
+
+void nsa_sha256_bytes(const uint8_t *data, size_t len, char hex_out[65]) {
+    NsaSha256Ctx ctx;
+    uint8_t digest[32];
+    nsa_sha256_init(&ctx);
+    if (data && len > 0) {
+        nsa_sha256_update(&ctx, data, len);
+    }
+    nsa_sha256_final(&ctx, digest);
+    nsa_sha256_to_hex(digest, hex_out);
+}
+
+bool nsa_sha256_file(const char *filepath, char hex_out[65], uint64_t *out_bytes_hashed) {
+    if (!filepath || !hex_out) return false;
+    hex_out[0] = '\0';
+    if (out_bytes_hashed) *out_bytes_hashed = 0;
+
+    bool is_sym = false;
+    if (!nsa_stat_regular_nofollow(filepath, NULL, &is_sym) || is_sym) {
+        return false;
+    }
+
+    FILE *fp = fopen(filepath, "rb");
+    if (!fp) return false;
+
+    uint8_t *buf = (uint8_t *)malloc(NSA_CHUNK_SIZE);
+    if (!buf) {
+        fclose(fp);
+        return false;
+    }
+
+    NsaSha256Ctx ctx;
+    nsa_sha256_init(&ctx);
+    uint64_t total = 0;
+    bool io_err = false;
+
+    for (;;) {
+        size_t n = fread(buf, 1, NSA_CHUNK_SIZE, fp);
+        if (n > 0) {
+            nsa_sha256_update(&ctx, buf, n);
+            total += (uint64_t)n;
+        }
+        if (n < NSA_CHUNK_SIZE) {
+            if (ferror(fp)) io_err = true;
+            break;
+        }
+    }
+
+    free(buf);
+    fclose(fp);
+    if (io_err) return false;
+
+    uint8_t digest[32];
+    nsa_sha256_final(&ctx, digest);
+    nsa_sha256_to_hex(digest, hex_out);
+    if (out_bytes_hashed) *out_bytes_hashed = total;
+    return true;
 }

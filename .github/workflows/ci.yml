@@ -1,0 +1,37 @@
+name: C17 Build & Security QA
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  linux-gcc-clang:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        cc: [ gcc, clang ]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build with strict warnings
+        run: make CC=${{ matrix.cc }}
+      - name: Run self-test suite
+        run: ./secure --self-test
+      - name: Run AddressSanitizer + UBSan
+        run: make sanitize CC=${{ matrix.cc }}
+      - name: Verify CMake + CTest build
+        run: |
+          cmake -B build -DCMAKE_C_COMPILER=${{ matrix.cc }}
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+
+  windows-mingw:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build with MinGW GCC
+        shell: pwsh
+        run: |
+          gcc -std=c17 -O2 -Wall -Wextra -Werror src/*.c -lm -o secure.exe
+          .\secure.exe --self-test
