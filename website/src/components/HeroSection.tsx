@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowDownToLine, ArrowRight, FileText } from 'lucide-react';
+import { ArrowDownToLine, ArrowRight, ExternalLink, FileText, GitBranch } from 'lucide-react';
 import {
   RELEASE_VERSION,
   SOURCE_BUNDLE_HREF,
@@ -27,6 +27,24 @@ export const HeroSection: React.FC = () => {
               All-Device Scan, Quick Scan, Deep Scan, archive inspection, and safe quarantine
               across Desktop, Laptop, Tablet, and Mobile.
             </p>
+
+            <div className="border border-slate-200 bg-slate-50/80 rounded-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs max-w-xl">
+              <div className="flex items-center gap-2 text-slate-700">
+                <GitBranch className="w-4 h-4 text-blue-700 shrink-0" />
+                <span>
+                  <strong className="font-semibold text-slate-900">GitHub Repository</strong> · Open source for developers (MIT License)
+                </span>
+              </div>
+              <a
+                href="https://github.com/vc647552-tech/Neural-Security-Agency-"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:text-blue-800 hover:underline underline-offset-4 whitespace-nowrap shrink-0"
+              >
+                <span>vc647552-tech/Neural-Security-Agency-</span>
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+              </a>
+            </div>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <a
