@@ -34,26 +34,34 @@ static uint64_t fnv1a_entry(const NsaQuarantineEntry *e) {
     return h;
 }
 
+static char g_quarantine_dir[NSA_MAX_PATH] = NSA_QUARANTINE_DIR;
+
+bool nsa_quarantine_set_dir(const char *dir_path) {
+    if (!nsa_validate_path_str(dir_path)) return false;
+    nsa_strlcpy(g_quarantine_dir, dir_path, sizeof(g_quarantine_dir));
+    return true;
+}
+
 static void get_qpath(char *out, size_t sz, const char *name) {
-    nsa_join_path(out, sz, NSA_QUARANTINE_DIR, name);
+    nsa_join_path(out, sz, g_quarantine_dir, name);
 }
 
 static bool ensure_quarantine_dir(void) {
 #if NSA_OS_WINDOWS
-    DWORD attrs = GetFileAttributesA(NSA_QUARANTINE_DIR);
+    DWORD attrs = GetFileAttributesA(g_quarantine_dir);
     if (attrs != INVALID_FILE_ATTRIBUTES) {
         return (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
     }
-    return (_mkdir(NSA_QUARANTINE_DIR) == 0);
+    return (_mkdir(g_quarantine_dir) == 0);
 #else
     struct stat st;
-    if (lstat(NSA_QUARANTINE_DIR, &st) == 0) {
+    if (lstat(g_quarantine_dir, &st) == 0) {
         if (!S_ISDIR(st.st_mode)) return false;
-        chmod(NSA_QUARANTINE_DIR, 0700);
+        chmod(g_quarantine_dir, 0700);
         return true;
     }
-    if (mkdir(NSA_QUARANTINE_DIR, 0700) != 0) return false;
-    chmod(NSA_QUARANTINE_DIR, 0700);
+    if (mkdir(g_quarantine_dir, 0700) != 0) return false;
+    chmod(g_quarantine_dir, 0700);
     return true;
 #endif
 }
@@ -932,7 +940,11 @@ void nsa_interactive_remediate(const NsaScanReport *report) {
                vclr, i + 1, nsa_verdict_str(r->final_verdict), CLR_RESET,
                r->aggregated_risk_score, r->heuristic_risk_score, r->ml.ml_risk_score,
                r->entropy.overall_entropy);
-        printf("      Path   : %s\n", f->path);
+        printf("      Path   : %s", f->path);
+        if (f->duplicate_count > 1U) {
+            printf(" (+%u duplicate copy/copies)", f->duplicate_count - 1U);
+        }
+        printf("\n");
         printf("      Size   : %llu bytes (inspected %llu bytes)\n",
                (unsigned long long)r->integrity.actual_file_size,
                (unsigned long long)r->integrity.bytes_inspected);
@@ -943,57 +955,75 @@ void nsa_interactive_remediate(const NsaScanReport *report) {
                    r->integrity.partial_sha256,
                    (unsigned long long)r->integrity.bytes_hashed);
         }
+        if (r->signature.authenticode_trusted && r->signature.signer_name[0] != '\0') {
+            printf("      Signer : %s (Authenticode Verified)\n", r->signature.signer_name);
+        }
+        if (r->is_protected_location) {
+            printf("      Safety : Protected system/installer location (skipped by bulk actions)\n");
+        }
         printf("      Reason : %s\n\n", r->reasons);
     }
 
-    printf("%sChoose action:%s\n", CLR_BOLD, CLR_RESET);
-    printf("  [1] Ask one-by-one (Delete / Quarantine / Ignore)\n");
-    printf("  [2] Quarantine ALL detected items safely\n");
-    printf("  [3] Delete ALL detected items permanently (requires confirmation)\n");
-    printf("  [4] Keep ALL files untouched (Ignore all)\n");
-    printf("Select option (1-4): ");
+    printf("%sChoose threat action (3 options):%s\n", CLR_BOLD, CLR_RESET);
+    printf("  [1] Delete - Permanently delete detected threat(s) (skips protected OS paths)\n");
+    printf("  [2] Block  - Isolate & neutralize threat(s) inside secure quarantine vault\n");
+    printf("  [3] Cancel - Keep all files untouched and exit\n");
+    printf("Select option (1-3): ");
     fflush(stdout);
 
     char choice[32];
     read_line_trimmed(choice, sizeof(choice));
+    char ch = (char)toupper((unsigned char)choice[0]);
 
-    if (choice[0] == '4' || choice[0] == '\0') {
-        printf("%s[OK]%s All files kept untouched.\n", CLR_GREEN, CLR_RESET);
+    if (ch == '3' || ch == 'C' || choice[0] == '\0') {
+        printf("%s[CANCELLED]%s All files kept untouched.\n", CLR_GREEN, CLR_RESET);
         return;
     }
 
-    if (choice[0] == '2') {
-        size_t qcount = 0;
+    if (ch == '2' || ch == 'B') {
+        size_t bcount = 0;
         for (size_t i = 0; i < report->count; i++) {
             const NsaThreatFinding *f = &report->items[i];
+            if (f->result.is_protected_location || f->result.signature.authenticode_trusted) {
+                printf("  %s[SKIPPED]%s %s (protected OS/signed location)\n",
+                       CLR_YELLOW, CLR_RESET, f->path);
+                continue;
+            }
             uint64_t qid = 0;
             char err[128];
             if (nsa_quarantine_file_tx(f->path, &f->result.integrity.identity_before,
                                        f->result.aggregated_risk_score, &qid, err, sizeof(err))) {
-                printf("  %s[QUARANTINED]%s %s (ID: %llu)\n",
+                printf("  %s[BLOCKED]%s %s (Vault ID: %llu)\n",
                        CLR_CYAN, CLR_RESET, f->path, (unsigned long long)qid);
-                qcount++;
+                bcount++;
             } else {
                 printf("  %s[FAILED]%s %s (%s)\n", CLR_RED, CLR_RESET, f->path, err);
             }
         }
-        printf("%s[DONE]%s Quarantined %zu / %zu item(s).\n", CLR_GREEN, CLR_RESET, qcount, report->count);
+        printf("%s[DONE]%s Blocked & neutralized %zu / %zu item(s).\n",
+               CLR_GREEN, CLR_RESET, bcount, report->count);
         return;
     }
 
-    if (choice[0] == '3') {
-        printf("%sWARNING:%s Permanent deletion cannot be undone! Type 'YES' to confirm: ",
+    if (ch == '1' || ch == 'D') {
+        printf("%sWARNING:%s Permanent deletion cannot be undone! Type 'YES' to confirm (or Cancel): ",
                CLR_RED, CLR_RESET);
         fflush(stdout);
         char confirm[32];
         read_line_trimmed(confirm, sizeof(confirm));
-        if (strcmp(confirm, "YES") != 0) {
-            printf("%s[CANCELLED]%s No files were deleted.\n", CLR_YELLOW, CLR_RESET);
+        if (strcmp(confirm, "YES") != 0 && strcmp(confirm, "yes") != 0) {
+            printf("%s[CANCELLED]%s Deletion aborted. No files were modified.\n",
+                   CLR_YELLOW, CLR_RESET);
             return;
         }
         size_t dcount = 0;
         for (size_t i = 0; i < report->count; i++) {
             const NsaThreatFinding *f = &report->items[i];
+            if (f->result.is_protected_location || f->result.signature.authenticode_trusted) {
+                printf("  %s[SKIPPED]%s %s (protected OS/signed location)\n",
+                       CLR_YELLOW, CLR_RESET, f->path);
+                continue;
+            }
             const char *full_sha = f->result.integrity.has_full_sha256 ? f->result.integrity.full_sha256 : NULL;
             if (nsa_delete_file_verified(f->path, &f->result.integrity.identity_before, full_sha)) {
                 printf("  %s[DELETED]%s %s\n", CLR_RED, CLR_RESET, f->path);
@@ -1007,50 +1037,5 @@ void nsa_interactive_remediate(const NsaScanReport *report) {
         return;
     }
 
-    for (size_t i = 0; i < report->count; i++) {
-        const NsaThreatFinding *f = &report->items[i];
-        printf("\nThreat [%zu/%zu]: %s (%s, %.1f%%)\n",
-               i + 1, report->count, f->path,
-               nsa_verdict_str(f->result.final_verdict), f->result.aggregated_risk_score);
-        printf("  Reason: %s\n", f->result.reasons);
-        printf("  Action -> [D]elete | [Q]uarantine | [I]gnore | [S]kip rest: ");
-        fflush(stdout);
-
-        char act[16];
-        read_line_trimmed(act, sizeof(act));
-        char ch = (char)toupper((unsigned char)act[0]);
-
-        if (ch == 'S') {
-            printf("  Skipped remaining items.\n");
-            break;
-        } else if (ch == 'Q') {
-            uint64_t qid = 0;
-            char err[128];
-            if (nsa_quarantine_file_tx(f->path, &f->result.integrity.identity_before,
-                                       f->result.aggregated_risk_score, &qid, err, sizeof(err))) {
-                printf("  %s[QUARANTINED]%s Safely isolated (ID: %llu).\n",
-                       CLR_CYAN, CLR_RESET, (unsigned long long)qid);
-            } else {
-                printf("  %s[FAILED]%s %s\n", CLR_RED, CLR_RESET, err);
-            }
-        } else if (ch == 'D') {
-            printf("  Confirm permanent delete? (y/N): ");
-            fflush(stdout);
-            char conf[16];
-            read_line_trimmed(conf, sizeof(conf));
-            if (toupper((unsigned char)conf[0]) == 'Y') {
-                const char *full_sha = f->result.integrity.has_full_sha256 ? f->result.integrity.full_sha256 : NULL;
-                if (nsa_delete_file_verified(f->path, &f->result.integrity.identity_before, full_sha)) {
-                    printf("  %s[DELETED]%s File removed.\n", CLR_RED, CLR_RESET);
-                } else {
-                    printf("  %s[FAILED]%s TOCTOU mismatch, permission denied, or file missing.\n",
-                           CLR_RED, CLR_RESET);
-                }
-            } else {
-                printf("  %s[KEPT]%s Deletion cancelled.\n", CLR_GREEN, CLR_RESET);
-            }
-        } else {
-            printf("  %s[IGNORED]%s File kept untouched.\n", CLR_GREEN, CLR_RESET);
-        }
-    }
+    printf("%s[CANCELLED]%s Unrecognized choice. All files kept untouched.\n", CLR_YELLOW, CLR_RESET);
 }

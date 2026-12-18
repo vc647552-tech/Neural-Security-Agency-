@@ -13,11 +13,13 @@
 typedef enum {
     NSA_LEVEL_QUICK = 1,
     NSA_LEVEL_FULL = 2,
-    NSA_LEVEL_CUSTOM = 3
+    NSA_LEVEL_CUSTOM = 3,
+    NSA_LEVEL_ALL_DEVICE = 4
 } NsaScanLevel;
 
 typedef struct {
     char path[NSA_MAX_PATH];
+    uint32_t duplicate_count;
     NsaDetectionResult result;
 } NsaThreatFinding;
 
@@ -33,6 +35,7 @@ typedef struct {
     uint64_t skipped_symlinks;
     uint64_t skipped_permissions;
     uint64_t skipped_truncated_paths;
+    uint64_t duplicate_findings_skipped;
     uint64_t read_errors;
     uint64_t bytes_read;
     uint64_t bytes_inspected;

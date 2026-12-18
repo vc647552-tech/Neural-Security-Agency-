@@ -8,6 +8,7 @@ import { DownloadsSection } from './components/DownloadsSection';
 import { ScannerLabSection } from './components/ScannerLabSection';
 import { SecurityDocsSection } from './components/SecurityDocsSection';
 import { PortalSection } from './components/PortalSection';
+import { UiShowcaseSection } from './components/UiShowcaseSection';
 import { Footer } from './components/Footer';
 
 export const App: React.FC = () => {
@@ -40,6 +41,7 @@ export const App: React.FC = () => {
             authReady={authReady}
             refreshSignal={portalRefresh}
           />
+          <UiShowcaseSection />
         </main>
         <Footer />
       </div>

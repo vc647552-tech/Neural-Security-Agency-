@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: 'Release version tag (e.g. v1.1.0)'
+        description: 'Release version tag (e.g. v1.3.0)'
         required: true
-        default: 'v1.1.0'
+        default: 'v1.3.0'
 
 permissions:
   contents: write
@@ -24,32 +24,39 @@ jobs:
         include:
           - arch: x86_64
             cc: gcc
-            cflags: "-std=c17 -O2 -Wall -Wextra -Werror"
+            cflags: "-std=c17 -O3 -Wall -Wextra -Werror"
             static_flag: ""
             run_test: "true"
             artifact: "secure-linux-x86_64"
-            pkg: "secure-v1.1.0-linux-x86_64.tar.gz"
+            pkg: "secure-v1.3.0-linux-x86_64.tar.gz"
           - arch: x86_64-static
             cc: gcc
-            cflags: "-std=c17 -O2 -static -Wall -Wextra -Werror"
+            cflags: "-std=c17 -O3 -static -Wall -Wextra -Werror"
             static_flag: "-static"
             run_test: "true"
             artifact: "secure-linux-x86_64-static"
-            pkg: "secure-v1.1.0-linux-x86_64-static.tar.gz"
+            pkg: "secure-v1.3.0-linux-x86_64-static.tar.gz"
           - arch: arm64
             cc: aarch64-linux-gnu-gcc
-            cflags: "-std=c17 -O2 -static -Wall -Wextra -Werror"
+            cflags: "-std=c17 -O3 -static -Wall -Wextra -Werror"
             apt_pkg: "gcc-aarch64-linux-gnu qemu-user-static"
             qemu: "qemu-aarch64-static"
             artifact: "secure-linux-arm64"
-            pkg: "secure-v1.1.0-linux-arm64.tar.gz"
+            pkg: "secure-v1.3.0-linux-arm64.tar.gz"
+          - arch: armhf
+            cc: arm-linux-gnueabihf-gcc
+            cflags: "-std=c17 -O3 -static -Wall -Wextra -Werror"
+            apt_pkg: "gcc-arm-linux-gnueabihf qemu-user-static"
+            qemu: "qemu-arm-static"
+            artifact: "secure-linux-armhf"
+            pkg: "secure-v1.3.0-linux-armhf.tar.gz"
           - arch: x86
             cc: gcc
-            cflags: "-std=c17 -O2 -m32 -Wall -Wextra -Werror"
+            cflags: "-std=c17 -O3 -m32 -Wall -Wextra -Werror"
             apt_pkg: "gcc-multilib libc6-dev-i386"
             run_test: "true"
             artifact: "secure-linux-x86"
-            pkg: "secure-v1.1.0-linux-x86.tar.gz"
+            pkg: "secure-v1.3.0-linux-x86.tar.gz"
     steps:
       - uses: actions/checkout@v4
       - name: Install cross/multilib packages
@@ -60,7 +67,7 @@ jobs:
           mkdir -p out/pkg
           ${{ matrix.cc }} ${{ matrix.cflags }} src/*.c -lm -o out/${{ matrix.artifact }}
           file out/${{ matrix.artifact }}
-      - name: Run C17 self-test
+      - name: Run engine self-test
         run: |
           if [ -n "${{ matrix.qemu }}" ]; then
             ${{ matrix.qemu }} out/${{ matrix.artifact }} --self-test
@@ -91,19 +98,19 @@ jobs:
             cc: "x86_64-w64-mingw32-gcc"
             run_test: "true"
             artifact: "secure-windows-x64.exe"
-            pkg: "secure-v1.1.0-windows-x64.zip"
+            pkg: "secure-v1.3.0-windows-x64.zip"
           - arch: x86
             mingw_url: "https://github.com/mstorsjo/llvm-mingw/releases/download/20241217/llvm-mingw-20241217-ucrt-x86_64.zip"
             cc: "i686-w64-mingw32-gcc"
             run_test: "true"
             artifact: "secure-windows-x86.exe"
-            pkg: "secure-v1.1.0-windows-x86.zip"
+            pkg: "secure-v1.3.0-windows-x86.zip"
           - arch: arm64
             mingw_url: "https://github.com/mstorsjo/llvm-mingw/releases/download/20241217/llvm-mingw-20241217-ucrt-x86_64.zip"
             cc: "aarch64-w64-mingw32-gcc"
             run_test: "false"
             artifact: "secure-windows-arm64.exe"
-            pkg: "secure-v1.1.0-windows-arm64.zip"
+            pkg: "secure-v1.3.0-windows-arm64.zip"
     steps:
       - uses: actions/checkout@v4
       - name: Setup LLVM-MinGW UCRT toolchain
@@ -117,7 +124,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path out/pkg | Out-Null
-          & ${{ matrix.cc }} -std=c17 -O2 -Wall -Wextra -Werror src/*.c -lm -o out/${{ matrix.artifact }}
+          & ${{ matrix.cc }} -std=c17 -O3 -Wall -Wextra -Werror src/*.c -lm -o out/${{ matrix.artifact }}
           if ("${{ matrix.run_test }}" -eq "true") {
             & .\out\${{ matrix.artifact }} --self-test
           }
@@ -139,8 +146,8 @@ jobs:
       - name: Build x86_64, arm64, and Universal2 binaries
         run: |
           mkdir -p out/pkg-x64 out/pkg-arm64 out/pkg-uni
-          clang -std=c17 -O2 -arch x86_64 -Wall -Wextra -Werror src/*.c -lm -o out/secure-macos-x86_64
-          clang -std=c17 -O2 -arch arm64 -Wall -Wextra -Werror src/*.c -lm -o out/secure-macos-arm64
+          clang -std=c17 -O3 -arch x86_64 -Wall -Wextra -Werror src/*.c -lm -o out/secure-macos-x86_64
+          clang -std=c17 -O3 -arch arm64 -Wall -Wextra -Werror src/*.c -lm -o out/secure-macos-arm64
           lipo -create -output out/secure-macos-universal2 out/secure-macos-x86_64 out/secure-macos-arm64
           file out/secure-macos-x86_64 out/secure-macos-arm64 out/secure-macos-universal2
           ./out/secure-macos-arm64 --self-test
@@ -150,7 +157,7 @@ jobs:
             mkdir -p "out/stage-$variant"
             cp "out/secure-macos-$variant" "out/stage-$variant/secure"
             cp LICENSE README.txt SECURITY.md CHANGELOG.md "out/stage-$variant/"
-            tar -czf "out/secure-v1.1.0-macos-$variant.tar.gz" -C "out/stage-$variant" .
+            tar -czf "out/secure-v1.3.0-macos-$variant.tar.gz" -C "out/stage-$variant" .
           done
       - uses: actions/upload-artifact@v4
         with:
@@ -159,7 +166,7 @@ jobs:
             out/secure-macos-x86_64
             out/secure-macos-arm64
             out/secure-macos-universal2
-            out/secure-v1.1.0-macos-*.tar.gz
+            out/secure-v1.3.0-macos-*.tar.gz
 
   build-android:
     name: Android NDK & JNI (${{ matrix.abi }})
@@ -190,14 +197,14 @@ jobs:
           cp out/secure-android-${{ matrix.abi }} out/pkg/secure
           cp out/libsecure_jni-${{ matrix.abi }}.so out/pkg/libsecure_jni.so
           cp LICENSE README.txt SECURITY.md android/README.md out/pkg/
-          tar -czf out/secure-v1.1.0-android-${{ matrix.abi }}.tar.gz -C out/pkg .
+          tar -czf out/secure-v1.3.0-android-${{ matrix.abi }}.tar.gz -C out/pkg .
       - uses: actions/upload-artifact@v4
         with:
           name: dist-android-${{ matrix.abi }}
           path: |
             out/secure-android-${{ matrix.abi }}
             out/libsecure_jni-${{ matrix.abi }}.so
-            out/secure-v1.1.0-android-${{ matrix.abi }}.tar.gz
+            out/secure-v1.3.0-android-${{ matrix.abi }}.tar.gz
 
   publish-release:
     name: Generate SHA256SUMS & Release Assets

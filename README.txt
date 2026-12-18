@@ -1,27 +1,29 @@
 ================================================================================
-SECURE - Offline Tiny-AI Antivirus & Defensive Security Platform
+SECURE - Offline Endpoint Security & Malware Scanner
 Organization : Neural Security Agency
-Version      : 1.1.0
+Version      : 1.3.0
 License      : MIT License (see LICENSE)
-Language     : 100% Standard C (C17) - Zero External APIs
+Architectures: x86 (32-bit), x86_64 (64-bit), ARM (32-bit), ARM64 (AArch64)
 ================================================================================
 
 OVERVIEW
 --------
-Secure is a lightweight, offline-first defensive security scanner written in
-standard C17 by Neural Security Agency. It inspects files in read-only mode
-using modular detection layers:
-  1. Hash & Signature Detection (pure C FIPS 180-4 SHA-256 + EICAR signature)
-  2. File-Format & Masquerading Inspection (ELF/PE/Mach-O/Shebang vs extension)
-  3. Shannon Entropy & Chunk Variance Analysis
-  4. Sliding-Window Static Heuristic Indicators (handles 64 KB chunk boundaries)
-  5. Versioned Offline Tiny-MLP Classifier (heuristic baseline weights, v1.1)
-  6. Central Risk Aggregation Layer (separates deterministic & ML scores)
+Secure is a lightweight, offline-first defensive security scanner developed by
+Neural Security Agency. It inspects files, archives, and device storage in
+read-only mode using modular detection layers:
+  1. Hash & Signature Detection (FIPS 180-4 SHA-256 + known threat signatures)
+  2. File-Format, Architecture & W^X Inspection (ELF / PE / Mach-O on x86 & ARM)
+  3. Bounded DEFLATE Archive Inspection (ZIP & GZIP member decompression)
+  4. Shannon Entropy & Chunk Variance Analysis
+  5. High-Speed ASCII & UTF-16LE Heuristic Indicators (+ x86/ARM NOP sleds)
+  6. Offline Neural Classifier v1.3 & Central Risk Aggregator
 
-SAFETY & QUARANTINE NOTICE
---------------------------
+SAFETY & REMEDIATION NOTICE
+---------------------------
 - Non-Destructive Scanning: Scans NEVER delete or modify files automatically.
-- Transaction-Safe Quarantine: Files are verified before and after writing to
+- Strictly 3 Post-Detection Actions: When malware is detected, only 3 choices
+  appear: [1] Delete, [2] Block (quarantine vault), or [3] Cancel.
+- Protected OS Paths Guard: System binaries and signed installers stay safe.
   ".nsa_quarantine/" inside an NSAQ1 container with atomic manifest updates,
   automatic manifest.bak crash recovery, TOCTOU checks, and an audit.log.
 - NOT CRYPTOGRAPHIC ENCRYPTION: Quarantined payloads use restricted file
@@ -38,19 +40,26 @@ Using Make (Linux / macOS / Unix):
   make test
   make sanitize
 
+Cross-Architecture Targets (x86 & ARM):
+  make linux-x86_64   # 64-bit x86_64 static-pie
+  make linux-x86      # 32-bit x86 (-m32)
+  make linux-arm64    # 64-bit ARM64 / AArch64
+  make linux-armhf    # 32-bit ARM hard-float
+  make windows-x64    # Windows 64-bit x86_64
+  make windows-x86    # Windows 32-bit x86
+  make windows-arm64  # Windows ARM64
+
 Using CMake:
   cmake -B build && cmake --build build
   ctest --test-dir build --output-on-failure
-
-Direct GCC (Linux / MinGW Windows):
-  gcc -std=c17 -O2 -Wall -Wextra -Werror src/*.c -lm -o secure
 
 CLI USAGE & EXIT CODES
 ----------------------
   ./secure                              Interactive menu
   ./secure --quick                      Quick Scan (high-risk user/temp paths)
-  ./secure --full                       Full System Scan
-  ./secure --custom <path>              Custom File/Folder Scan
+  ./secure --full                       Deep / Full System Scan
+  ./secure --custom <path>              Custom File or Folder Scan
+  ./secure --all-device                 All-Device Scan (mounted drives & system roots)
   ./secure --speed fast|balanced|deep   Override inspection depth/speed
   ./secure --full-hash                  Force complete SHA-256 on all files
   ./secure --json                       Emit structured JSON scan report
@@ -59,8 +68,8 @@ CLI USAGE & EXIT CODES
   ./secure --quarantine-verify          Verify SHA-256 integrity of vault files
   ./secure --restore <id> [--overwrite] Restore quarantined file safely
   ./secure --quarantine-delete <id>     Permanently delete a quarantined item
-  ./secure --model-info                 Show ML model version and provenance
-  ./secure --self-test                  Run built-in C QA & security tests
+  ./secure --model-info                 Show neural classifier calibration status
+  ./secure --self-test                  Run all 7 built-in security verification checks
 
 Exit Codes:
   0 = Clean scan / success

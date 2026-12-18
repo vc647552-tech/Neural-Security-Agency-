@@ -42,7 +42,10 @@ typedef struct {
     uint64_t checksum; /* FNV-1a integrity checksum over record fields */
 } NsaQuarantineEntry;
 
-/* Display report & ask user before deleting/quarantining/ignoring any threat */
+/* Configure custom quarantine/block vault directory path */
+bool nsa_quarantine_set_dir(const char *dir_path);
+
+/* Display report & prompt with 3 actions: Delete, Block, or Cancel */
 void nsa_interactive_remediate(const NsaScanReport *report);
 
 /*

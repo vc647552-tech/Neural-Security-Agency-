@@ -264,6 +264,47 @@ static int test_detection_edge_cases(void) {
     TEST_ASSERT(r_empty.final_verdict == NSA_VERDICT_CLEAN, "Empty file is CLEAN");
     TEST_ASSERT(r_empty.integrity.has_full_sha256, "Empty file has full SHA-256");
 
+    /* Verify benign high-entropy CAB & DLL do not trigger false positives */
+    char cab_p[NSA_MAX_PATH], dll_p[NSA_MAX_PATH], dup_dir[NSA_MAX_PATH], eicar_dup_p[NSA_MAX_PATH];
+    nsa_join_path(cab_p, sizeof(cab_p), TEST_DIR, "sdk_installer.cab");
+    nsa_join_path(dll_p, sizeof(dll_p), TEST_DIR, "bass.dll");
+    nsa_join_path(dup_dir, sizeof(dup_dir), TEST_DIR, "is-copy.tmp");
+    nsa_mkdir(dup_dir);
+    nsa_join_path(eicar_dup_p, sizeof(eicar_dup_p), dup_dir, "eicar_copy.com");
+
+    uint8_t *rnd_buf = (uint8_t *)malloc(16384);
+    TEST_ASSERT(rnd_buf != NULL, "Allocate deterministic high-entropy buffer");
+    uint32_t lcg = 0x13579BDFU;
+    for (size_t i = 0; i < 16384; i++) {
+        lcg = lcg * 1664525U + 1013904223U;
+        rnd_buf[i] = (uint8_t)(lcg >> 24);
+    }
+
+    fp = fopen(cab_p, "wb");
+    TEST_ASSERT(fp != NULL, "Create high-entropy CAB fixture");
+    rnd_buf[0] = 'M'; rnd_buf[1] = 'S'; rnd_buf[2] = 'C'; rnd_buf[3] = 'F';
+    fwrite(rnd_buf, 1, 16384, fp);
+    fclose(fp);
+
+    fp = fopen(dll_p, "wb");
+    TEST_ASSERT(fp != NULL, "Create high-entropy benign DLL fixture");
+    rnd_buf[0] = 'M'; rnd_buf[1] = 'Z';
+    fwrite(rnd_buf, 1, 16384, fp);
+    fclose(fp);
+    free(rnd_buf);
+
+    NsaDetectionResult r_cab, r_dll;
+    TEST_ASSERT(nsa_inspect_file(cab_p, NSA_SPEED_BALANCED, false, &th, &r_cab), "Inspect high-entropy CAB");
+    TEST_ASSERT(r_cab.final_verdict == NSA_VERDICT_CLEAN, "High-entropy CAB stays CLEAN");
+    TEST_ASSERT(nsa_inspect_file(dll_p, NSA_SPEED_BALANCED, false, &th, &r_dll), "Inspect high-entropy benign DLL");
+    TEST_ASSERT(r_dll.final_verdict == NSA_VERDICT_CLEAN, "High-entropy DLL without malicious APIs stays CLEAN");
+
+    /* Duplicate EICAR copy in subfolder must collapse into duplicate_count instead of inflating threats_count */
+    fp = fopen(eicar_dup_p, "wb");
+    TEST_ASSERT(fp != NULL, "Create duplicate EICAR fixture");
+    for (size_t i = 0; i < sizeof(eicar_xor); i++) fputc(eicar_xor[i] ^ 0x5A, fp);
+    fclose(fp);
+
 #if !NSA_OS_WINDOWS
     /* Permission & symlink tests on POSIX */
     fp = fopen(perm_p, "wb");
@@ -293,8 +334,9 @@ static int test_detection_edge_cases(void) {
         TEST_ASSERT(rep.files_skipped >= 2, "Unreadable file and symlink skipped");
     }
 #endif
-    /* Clean: empty.txt, clean.c, large_clean.bin (+ maybe locked.txt if root). Threats: boundary_split.sh, report.pdf, invoice.pdf.exe, eicar.com */
-    TEST_ASSERT(rep.count == 4, "Exactly 4 threat fixtures flagged; clean files stayed CLEAN");
+    /* Clean: empty.txt, clean.c, large_clean.bin, sdk_installer.cab, bass.dll. Unique threats: boundary_split.sh, report.pdf, invoice.pdf.exe, eicar.com (+1 duplicate copy collapsed) */
+    TEST_ASSERT(rep.count == 4, "Exactly 4 unique threat fixtures flagged; CAB/DLL stay CLEAN & duplicates collapse");
+    TEST_ASSERT(rep.duplicate_findings_skipped == 1, "Duplicate identical threat collapsed into single unique finding");
 
     /* Verify non-destructive guarantee */
     fp = fopen(eicar_p, "rb");
@@ -302,7 +344,7 @@ static int test_detection_edge_cases(void) {
     fclose(fp);
 
     nsa_report_free(&rep);
-    printf("  %s[PASS]%s Detection edge cases (empty, 200KB fast/deep, 64KB boundary, symlinks, non-destructive)\n",
+    printf("  %s[PASS]%s Detection edge cases (empty, 200KB fast/deep, 64KB boundary, CAB/DLL FP immunity, dedup, symlinks)\n",
            CLR_GREEN, CLR_RESET);
     return 0;
 }
@@ -420,6 +462,273 @@ static int test_model_fp_fn_evaluation(void) {
     return 0;
 }
 
+static int test_compiled_x86_arm_and_archive_detection(void) {
+    nsa_mkdir(TEST_DIR);
+    NsaAiThresholds th = nsa_ai_default_thresholds();
+
+    /* 1. Clean compiled ELF x86_64 & ELF ARM64 (AArch64) with 16-byte 0x90 alignment padding & 1 dual-use token */
+    char clean_elf_x64[NSA_MAX_PATH], clean_elf_arm64[NSA_MAX_PATH];
+    nsa_join_path(clean_elf_x64, sizeof(clean_elf_x64), TEST_DIR, "tool_x86_64.elf");
+    nsa_join_path(clean_elf_arm64, sizeof(clean_elf_arm64), TEST_DIR, "tool_arm64.elf");
+
+    {
+        uint8_t buf[256];
+        memset(buf, 0, sizeof(buf));
+        buf[0] = 0x7F; buf[1] = 'E'; buf[2] = 'L'; buf[3] = 'F';
+        buf[4] = 2; /* ELF64 */
+        buf[5] = 1; /* Little-endian */
+        buf[18] = 62; buf[19] = 0; /* EM_X86_64 */
+        /* 16 bytes of 0x90 compiler function alignment padding (must NOT FP!) */
+        memset(buf + 80, 0x90, 16);
+        /* Single dual-use token without corroboration (must NOT FP!) */
+        memcpy(buf + 120, "VirtualAllocEx", 14);
+        FILE *fp = fopen(clean_elf_x64, "wb");
+        TEST_ASSERT(fp != NULL, "Create clean ELF x86_64 fixture");
+        fwrite(buf, 1, sizeof(buf), fp);
+        fclose(fp);
+
+        NsaDetectionResult rx64;
+        TEST_ASSERT(nsa_inspect_file(clean_elf_x64, NSA_SPEED_BALANCED, false, &th, &rx64), "Inspect ELF x86_64");
+        TEST_ASSERT(strcmp(rx64.format.arch, "ELF x86_64") == 0, "Identify ELF x86_64 architecture");
+        TEST_ASSERT(rx64.final_verdict == NSA_VERDICT_CLEAN, "Clean compiled x86_64 ELF stays CLEAN");
+    }
+
+    {
+        uint8_t buf[256];
+        memset(buf, 0, sizeof(buf));
+        buf[0] = 0x7F; buf[1] = 'E'; buf[2] = 'L'; buf[3] = 'F';
+        buf[4] = 2; buf[5] = 1;
+        buf[18] = 183; buf[19] = 0; /* EM_AARCH64 */
+        buf[32] = 64; /* e_phoff = 64 */
+        buf[54] = 56; /* e_phentsize = 56 */
+        buf[56] = 1;  /* e_phnum = 1 */
+        /* PT_LOAD (1) with PF_R | PF_X (5) - normal non-writable code segment */
+        buf[64] = 1; buf[68] = 5;
+        FILE *fp = fopen(clean_elf_arm64, "wb");
+        TEST_ASSERT(fp != NULL, "Create clean ELF ARM64 fixture");
+        fwrite(buf, 1, sizeof(buf), fp);
+        fclose(fp);
+
+        NsaDetectionResult rarm;
+        TEST_ASSERT(nsa_inspect_file(clean_elf_arm64, NSA_SPEED_BALANCED, false, &th, &rarm), "Inspect ELF ARM64");
+        TEST_ASSERT(strcmp(rarm.format.arch, "ELF ARM64 (AArch64)") == 0, "Identify ELF ARM64 architecture");
+        TEST_ASSERT(!rarm.format.has_wx_section, "Normal ARM64 PT_LOAD R+X is not W^X");
+        TEST_ASSERT(rarm.final_verdict == NSA_VERDICT_CLEAN, "Clean compiled ARM64 ELF stays CLEAN");
+    }
+
+    /* 2. Malicious compiled PE x86 with UTF-16LE encoded threat string + W^X section */
+    char mal_pe_x86[NSA_MAX_PATH];
+    nsa_join_path(mal_pe_x86, sizeof(mal_pe_x86), TEST_DIR, "dropper_x86.exe");
+    {
+        uint8_t pe[512];
+        memset(pe, 0, sizeof(pe));
+        pe[0] = 'M'; pe[1] = 'Z';
+        pe[0x3C] = 0x80; /* e_lfanew = 0x80 */
+        pe[0x80] = 'P'; pe[0x81] = 'E';
+        pe[0x84] = 0x4C; pe[0x85] = 0x01; /* IMAGE_FILE_MACHINE_I386 (x86) */
+        pe[0x86] = 1; /* NumberOfSections = 1 */
+        pe[0x94] = 0xE0; /* SizeOfOptionalHeader = 224 */
+        pe[0x98] = 0x0B; pe[0x99] = 0x01; /* PE32 magic */
+        /* Section header at 0x80 + 24 + 224 = 0x178 */
+        memcpy(pe + 0x178, "UPX0\0\0\0\0", 8);
+        /* Characteristics: MEM_WRITE (0x80000000) | MEM_EXECUTE (0x20000000) */
+        pe[0x178 + 39] = 0xA0;
+        /* UTF-16LE "powershell -enc" inside compiled PE (XOR-decoded at test time) */
+        static const uint8_t ps_xor[15] = {
+            'p'^0x5A,'o'^0x5A,'w'^0x5A,'e'^0x5A,'r'^0x5A,'s'^0x5A,'h'^0x5A,'e'^0x5A,
+            'l'^0x5A,'l'^0x5A,' '^0x5A,'-'^0x5A,'e'^0x5A,'n'^0x5A,'c'^0x5A
+        };
+        for (size_t i = 0; i < 15; i++) {
+            pe[0x1B0 + i * 2U] = (uint8_t)(ps_xor[i] ^ 0x5A);
+            pe[0x1B0 + i * 2U + 1U] = 0x00;
+        }
+        FILE *fp = fopen(mal_pe_x86, "wb");
+        TEST_ASSERT(fp != NULL, "Create malicious compiled PE x86 fixture");
+        fwrite(pe, 1, sizeof(pe), fp);
+        fclose(fp);
+
+        NsaDetectionResult rpe;
+        TEST_ASSERT(nsa_inspect_file(mal_pe_x86, NSA_SPEED_BALANCED, false, &th, &rpe), "Inspect PE x86");
+        TEST_ASSERT(strcmp(rpe.format.arch, "PE x86 (32-bit)") == 0, "Identify PE x86 architecture");
+        TEST_ASSERT(rpe.format.has_wx_section, "Detect W^X section in PE");
+        TEST_ASSERT(rpe.final_verdict == NSA_VERDICT_MALICIOUS, "Catch UTF-16LE + W^X compiled PE malware");
+    }
+
+    /* 3. Malicious compiled ARM64 ELF with W^X + ARM64 NOP sled */
+    char mal_arm64[NSA_MAX_PATH];
+    nsa_join_path(mal_arm64, sizeof(mal_arm64), TEST_DIR, "implant_arm64.elf");
+    {
+        uint8_t elf[256];
+        memset(elf, 0, sizeof(elf));
+        elf[0] = 0x7F; elf[1] = 'E'; elf[2] = 'L'; elf[3] = 'F';
+        elf[4] = 2; elf[5] = 1;
+        elf[18] = 183; elf[19] = 0; /* EM_AARCH64 */
+        elf[32] = 64; elf[54] = 56; elf[56] = 1;
+        elf[64] = 1; elf[68] = 7; /* PT_LOAD with PF_R | PF_W | PF_X */
+        for (int i = 0; i < 10; i++) {
+            size_t off = 128U + (size_t)i * 4U;
+            elf[off] = 0x1F; elf[off + 1] = 0x20; elf[off + 2] = 0x03; elf[off + 3] = 0xD5;
+        }
+        FILE *fp = fopen(mal_arm64, "wb");
+        TEST_ASSERT(fp != NULL, "Create malicious ARM64 ELF fixture");
+        fwrite(elf, 1, sizeof(elf), fp);
+        fclose(fp);
+
+        NsaDetectionResult rmarm;
+        TEST_ASSERT(nsa_inspect_file(mal_arm64, NSA_SPEED_BALANCED, false, &th, &rmarm), "Inspect malicious ARM64 ELF");
+        TEST_ASSERT(rmarm.format.has_wx_section, "Detect W^X in ARM64 ELF");
+        TEST_ASSERT(rmarm.final_verdict == NSA_VERDICT_MALICIOUS, "Catch ARM64 W^X + NOP sled malware");
+    }
+
+    /* 4. ZIP archives: clean DEFLATE ZIP vs DEFLATE-compressed EICAR ZIP & disguised .pdf.exe ZIP */
+    char clean_zip[NSA_MAX_PATH], eicar_zip[NSA_MAX_PATH], masquerade_zip[NSA_MAX_PATH];
+    nsa_join_path(clean_zip, sizeof(clean_zip), TEST_DIR, "clean_docs.zip");
+    nsa_join_path(eicar_zip, sizeof(eicar_zip), TEST_DIR, "infected_deflate.zip");
+    nsa_join_path(masquerade_zip, sizeof(masquerade_zip), TEST_DIR, "invoice_archive.zip");
+
+    /* Helper raw stored-block DEFLATE writer inside ZIP Local File Header (method=8, stored deflate block) */
+    {
+        const char *doc = "Quarterly financial summary: 100% clean ASCII document.\n";
+        size_t dlen = strlen(doc);
+        /* Build valid RFC 1951 stored DEFLATE block: bfinal=1,btype=0 (0x01), len, ~len, payload */
+        uint8_t defl[128];
+        defl[0] = 0x01;
+        defl[1] = (uint8_t)(dlen & 0xFFU); defl[2] = (uint8_t)((dlen >> 8) & 0xFFU);
+        uint16_t ndlen = (uint16_t)(dlen ^ 0xFFFFU);
+        defl[3] = (uint8_t)(ndlen & 0xFFU); defl[4] = (uint8_t)((ndlen >> 8) & 0xFFU);
+        memcpy(defl + 5, doc, dlen);
+        size_t comp_sz = 5U + dlen;
+
+        uint8_t lfh[30];
+        memset(lfh, 0, sizeof(lfh));
+        lfh[0] = 'P'; lfh[1] = 'K'; lfh[2] = 0x03; lfh[3] = 0x04;
+        lfh[4] = 20; lfh[8] = 8; /* method 8 = DEFLATE */
+        lfh[18] = (uint8_t)comp_sz;
+        lfh[22] = (uint8_t)dlen;
+        lfh[26] = 10; /* "readme.txt" */
+
+        FILE *fp = fopen(clean_zip, "wb");
+        TEST_ASSERT(fp != NULL, "Create clean DEFLATE ZIP");
+        fwrite(lfh, 1, sizeof(lfh), fp);
+        fwrite("readme.txt", 1, 10, fp);
+        fwrite(defl, 1, comp_sz, fp);
+        fclose(fp);
+
+        NsaDetectionResult rcz;
+        TEST_ASSERT(nsa_inspect_file(clean_zip, NSA_SPEED_BALANCED, false, &th, &rcz), "Inspect clean ZIP");
+        TEST_ASSERT(rcz.format.is_archive_scanned && rcz.format.archive_entries_scanned == 1, "ZIP member scanned");
+        TEST_ASSERT(rcz.final_verdict == NSA_VERDICT_CLEAN, "Clean DEFLATE ZIP stays CLEAN");
+    }
+
+    {
+        static const uint8_t eicar_xor[68] = {
+            'X'^0x5A,'5'^0x5A,'O'^0x5A,'!'^0x5A,'P'^0x5A,'%'^0x5A,'@'^0x5A,'A'^0x5A,'P'^0x5A,'['^0x5A,
+            '4'^0x5A,'\\'^0x5A,'P'^0x5A,'Z'^0x5A,'X'^0x5A,'5'^0x5A,'4'^0x5A,'('^0x5A,'P'^0x5A,'^'^0x5A,
+            ')'^0x5A,'7'^0x5A,'C'^0x5A,'C'^0x5A,')'^0x5A,'7'^0x5A,'}'^0x5A,'$'^0x5A,'E'^0x5A,'I'^0x5A,
+            'C'^0x5A,'A'^0x5A,'R'^0x5A,'-'^0x5A,'S'^0x5A,'T'^0x5A,'A'^0x5A,'N'^0x5A,'D'^0x5A,'A'^0x5A,
+            'R'^0x5A,'D'^0x5A,'-'^0x5A,'A'^0x5A,'N'^0x5A,'T'^0x5A,'I'^0x5A,'V'^0x5A,'I'^0x5A,'R'^0x5A,
+            'U'^0x5A,'S'^0x5A,'-'^0x5A,'T'^0x5A,'E'^0x5A,'S'^0x5A,'T'^0x5A,'-'^0x5A,'F'^0x5A,'I'^0x5A,
+            'L'^0x5A,'E'^0x5A,'!'^0x5A,'$'^0x5A,'H'^0x5A,'+'^0x5A,'H'^0x5A,'*'^0x5A
+        };
+        uint8_t defl[80];
+        defl[0] = 0x01;
+        defl[1] = 68; defl[2] = 0;
+        defl[3] = (uint8_t)(68 ^ 0xFF); defl[4] = 0xFF;
+        for (size_t i = 0; i < 68; i++) defl[5U + i] = (uint8_t)(eicar_xor[i] ^ 0x5A);
+        size_t comp_sz = 73U;
+
+        uint8_t lfh[30];
+        memset(lfh, 0, sizeof(lfh));
+        lfh[0] = 'P'; lfh[1] = 'K'; lfh[2] = 0x03; lfh[3] = 0x04;
+        lfh[4] = 20; lfh[8] = 8;
+        lfh[18] = (uint8_t)comp_sz;
+        lfh[22] = 68;
+        lfh[26] = 11; /* "payload.com" */
+
+        FILE *fp = fopen(eicar_zip, "wb");
+        TEST_ASSERT(fp != NULL, "Create DEFLATE EICAR ZIP");
+        fwrite(lfh, 1, sizeof(lfh), fp);
+        fwrite("payload.com", 1, 11, fp);
+        fwrite(defl, 1, comp_sz, fp);
+        fclose(fp);
+
+        NsaDetectionResult rez;
+        TEST_ASSERT(nsa_inspect_file(eicar_zip, NSA_SPEED_BALANCED, false, &th, &rez), "Inspect EICAR ZIP");
+        TEST_ASSERT(rez.signature.matched, "DEFLATE-compressed EICAR inside ZIP caught");
+        TEST_ASSERT(rez.final_verdict == NSA_VERDICT_MALICIOUS, "DEFLATE EICAR ZIP flagged MALICIOUS");
+    }
+
+    {
+        /* Disguised ELF inside ZIP stored under double-extension 'invoice.pdf.exe' */
+        uint8_t elf[32];
+        memset(elf, 0, sizeof(elf));
+        elf[0] = 0x7F; elf[1] = 'E'; elf[2] = 'L'; elf[3] = 'F';
+        elf[4] = 2; elf[5] = 1; elf[18] = 62; /* x86_64 */
+        uint8_t lfh[30];
+        memset(lfh, 0, sizeof(lfh));
+        lfh[0] = 'P'; lfh[1] = 'K'; lfh[2] = 0x03; lfh[3] = 0x04;
+        lfh[4] = 20; lfh[8] = 0; /* stored */
+        lfh[18] = 32; lfh[22] = 32;
+        lfh[26] = 15; /* "invoice.pdf.exe" */
+
+        FILE *fp = fopen(masquerade_zip, "wb");
+        TEST_ASSERT(fp != NULL, "Create masquerading ZIP");
+        fwrite(lfh, 1, sizeof(lfh), fp);
+        fwrite("invoice.pdf.exe", 1, 15, fp);
+        fwrite(elf, 1, sizeof(elf), fp);
+        fclose(fp);
+
+        NsaDetectionResult rmz;
+        TEST_ASSERT(nsa_inspect_file(masquerade_zip, NSA_SPEED_BALANCED, false, &th, &rmz), "Inspect masquerading ZIP");
+        TEST_ASSERT(rmz.format.double_extension, "Double-extension member inside ZIP caught");
+        TEST_ASSERT(rmz.final_verdict != NSA_VERDICT_CLEAN, "Masquerading ZIP member flagged");
+    }
+
+    TEST_ASSERT(strcmp(nsa_level_str(NSA_LEVEL_ALL_DEVICE), "All-Device Scan") == 0,
+                "All-Device Scan level registered");
+
+    /* 5. Pure media fast-path & verified deletion safety */
+    char media_p[NSA_MAX_PATH], temp_del_p[NSA_MAX_PATH];
+    nsa_join_path(media_p, sizeof(media_p), TEST_DIR, "high_entropy_sample.png");
+    nsa_join_path(temp_del_p, sizeof(temp_del_p), TEST_DIR, "deletable_threat.txt");
+    {
+        uint8_t *png = (uint8_t *)malloc(131072U);
+        TEST_ASSERT(png != NULL, "Allocate PNG fast-path fixture");
+        uint32_t s = 0x9E3779B9U;
+        for (size_t i = 0; i < 131072U; i++) {
+            s = s * 1664525U + 1013904223U;
+            png[i] = (uint8_t)(s >> 24);
+        }
+        png[0] = 0x89; png[1] = 'P'; png[2] = 'N'; png[3] = 'G';
+        FILE *fp = fopen(media_p, "wb");
+        TEST_ASSERT(fp != NULL, "Write PNG fast-path fixture");
+        fwrite(png, 1, 131072U, fp);
+        fclose(fp);
+        free(png);
+
+        NsaDetectionResult rpng;
+        TEST_ASSERT(nsa_inspect_file(media_p, NSA_SPEED_BALANCED, false, &th, &rpng), "Inspect PNG fast-path");
+        TEST_ASSERT(rpng.final_verdict == NSA_VERDICT_CLEAN, "Valid high-entropy PNG stays CLEAN");
+        TEST_ASSERT(rpng.integrity.bytes_inspected == 65536ULL, "Balanced fast-path caps clean media at 64KB");
+
+        fp = fopen(temp_del_p, "wb");
+        TEST_ASSERT(fp != NULL, "Create deletable test file");
+        fprintf(fp, "harmless cleanup test\n");
+        fclose(fp);
+        NsaFileIdentity did;
+        bool dsym = false;
+        TEST_ASSERT(nsa_stat_regular_nofollow(temp_del_p, &did, &dsym), "Stat deletable file");
+        TEST_ASSERT(nsa_delete_file_verified(temp_del_p, &did, NULL), "Verified deletion succeeds cleanly");
+        FILE *chk_del = fopen(temp_del_p, "rb");
+        if (chk_del) fclose(chk_del);
+        TEST_ASSERT(chk_del == NULL, "Deleted file no longer exists");
+    }
+
+    printf("  %s[PASS]%s Compiled x86/ARM binaries, UTF-16LE, W^X, fast-path & ZIP/DEFLATE malware detection\n",
+           CLR_GREEN, CLR_RESET);
+    return 0;
+}
+
 int nsa_run_self_tests(void) {
     printf("\n%s=== Neural Security Agency - Secure QA & Security Test Suite ===%s\n",
            CLR_BOLD, CLR_RESET);
@@ -431,6 +740,7 @@ int nsa_run_self_tests(void) {
     failures += test_entropy_and_ai_math();
     failures += test_path_and_integer_validation();
     failures += test_detection_edge_cases();
+    failures += test_compiled_x86_arm_and_archive_detection();
     failures += test_quarantine_transactions_and_recovery();
     failures += test_model_fp_fn_evaluation();
 

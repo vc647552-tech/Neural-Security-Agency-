@@ -7,13 +7,25 @@
     <path
         android:fillColor="#0F172A"
         android:pathData="M0,0h64v64h-64z" />
+    <!-- Outer faceted shield (left cobalt, right bright slate) -->
     <path
         android:fillColor="#1D4ED8"
-        android:pathData="M32,10 L50,18 L50,31 C50,42.5 42.3,51.8 32,55 C21.7,51.8 14,42.5 14,31 L14,18 Z" />
+        android:pathData="M32,11 L15,18.5 L15,31.5 C15,43 22.4,52.2 32,55.5 Z" />
     <path
-        android:pathData="M25,32.5 L29.8,37.3 L39.5,27"
-        android:strokeWidth="4"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        android:fillColor="#F8FAFC"
+        android:pathData="M32,11 L49,18.5 L49,31.5 C49,43 41.6,52.2 32,55.5 Z" />
+    <!-- Inner lock arch & dark shield core -->
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M32,16.5 L42.5,21.2 L42.5,32.5 C42.5,40.4 37.9,46.6 32,49 C26.1,46.6 21.5,40.4 21.5,32.5 L21.5,21.2 Z" />
+    <!-- Hexagonal Secure 'S' Crest -->
+    <path
+        android:fillColor="#3B82F6"
+        android:pathData="M32,20 L40,24.6 L40,30.5 L32,35.2 L24,30.5 L24,24.6 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M32,20 L40,24.6 L32,29.2 L24,24.6 Z" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M24,33.5 L32,38.2 L40,33.5 L40,38 L32,42.8 L24,38 Z" />
 </vector>

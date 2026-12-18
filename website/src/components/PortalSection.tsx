@@ -59,6 +59,11 @@ interface PortalSectionProps {
   refreshSignal: number;
 }
 
+function formatPlatformDisplay(value: string): string {
+  if (value === 'Multi-Platform C17') return 'Multi-Platform (x86 & ARM)';
+  return value;
+}
+
 function timestampToMs(val: unknown): number {
   if (val instanceof Timestamp) return val.toMillis();
   if (val && typeof val === 'object' && 'seconds' in val) {
@@ -316,15 +321,16 @@ export const PortalSection: React.FC<PortalSectionProps> = ({
       : publicReports;
 
   return (
-    <section id="portal" className="py-12 lg:py-16 bg-white">
+    <section id="portal" className="scroll-mt-16 py-12 lg:py-16 bg-white border-b border-slate-200">
       <div className="max-w-5xl mx-auto px-6 space-y-10">
         <div className="pb-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <h2 className="text-2xl font-bold tracking-tight text-slate-950">
-              Account & Saved Reports
+              Account &amp; Saved Reports
             </h2>
             <p className="text-sm text-slate-600">
-              Firebase project <code className="font-mono text-xs">{firebaseProjectId}</code> · Sign in to save scan reports or request a custom build.
+              Cloud workspace <code className="font-mono text-xs">{firebaseProjectId}</code> · Sign
+              in to sync inspection reports or request a custom enterprise build.
             </p>
           </div>
 
@@ -375,7 +381,8 @@ export const PortalSection: React.FC<PortalSectionProps> = ({
               <p className="text-sm text-rose-700">{reportsError}</p>
             ) : visibleReports.length === 0 ? (
               <p className="text-sm text-slate-500">
-                No saved reports yet. Analyze a file in the Browser Scanner Lab above and save it here.
+                No saved reports yet. Inspect a file in the Device &amp; File Scanner above and
+                save it here.
               </p>
             ) : (
               <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl bg-white">
@@ -412,7 +419,7 @@ export const PortalSection: React.FC<PortalSectionProps> = ({
             <div className="space-y-1">
               <h3 className="text-base font-semibold text-slate-950">Request Custom Build</h3>
               <p className="text-xs text-slate-600">
-                Need a custom OS target or audit? Send a request directly to Neural Security Agency.
+                Need a dedicated x86 or ARM fleet package? Send a deployment request directly.
               </p>
             </div>
 
@@ -459,7 +466,7 @@ export const PortalSection: React.FC<PortalSectionProps> = ({
                   >
                     {ALLOWED_INQUIRY_PLATFORMS.map((p) => (
                       <option key={p} value={p}>
-                        {p}
+                        {formatPlatformDisplay(p)}
                       </option>
                     ))}
                   </select>
@@ -476,7 +483,7 @@ export const PortalSection: React.FC<PortalSectionProps> = ({
                   maxLength={1000}
                   value={scopeSummary}
                   onChange={(e) => setScopeSummary(e.target.value)}
-                  placeholder="Describe target OS, offline constraints, or build requirements."
+                  placeholder="Describe target OS, processor architecture, or offline requirements."
                   className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900"
                 />
               </div>
@@ -509,7 +516,7 @@ export const PortalSection: React.FC<PortalSectionProps> = ({
                   <div key={inq.id} className="text-xs text-slate-600 flex justify-between gap-2">
                     <span className="font-medium text-slate-900">{inq.organization}</span>
                     <span className="font-mono text-slate-500">
-                      {inq.targetPlatform} · {inq.status}
+                      {formatPlatformDisplay(inq.targetPlatform)} · {inq.status}
                     </span>
                   </div>
                 ))}

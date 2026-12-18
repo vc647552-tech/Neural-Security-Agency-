@@ -22,10 +22,10 @@ static void handle_sigint(int sig) {
 static void print_banner(void) {
     printf("\n%s%s================================================================%s\n",
            CLR_BOLD, CLR_CYAN, CLR_RESET);
-    printf("%s  %s - %s v%s (100%% C17 | Offline Defensive Platform)%s\n",
-           CLR_BOLD, NSA_ORG_NAME, NSA_APP_NAME, NSA_APP_VERSION, CLR_RESET);
-    printf("%s  MIT Licensed | Model: %s | Read-Only Scanning%s\n",
-           CLR_DIM, NSA_MODEL_VERSION, CLR_RESET);
+    printf("%s  %s - %s v%s (%s | Offline Protection)%s\n",
+           CLR_BOLD, NSA_ORG_NAME, NSA_APP_NAME, NSA_APP_VERSION, NSA_HOST_ARCH, CLR_RESET);
+    printf("%s  MIT Licensed | Threat Verification | Read-Only Scanning%s\n",
+           CLR_DIM, CLR_RESET);
     printf("%s%s================================================================%s\n",
            CLR_BOLD, CLR_CYAN, CLR_RESET);
 }
@@ -37,6 +37,7 @@ static void print_help(const char *prog) {
     printf("  %s --quick                   Run Level 1: Quick Scan\n", prog);
     printf("  %s --full                    Run Level 2: Full System Scan\n", prog);
     printf("  %s --custom <path>           Run Level 3: Custom File/Folder Scan\n", prog);
+    printf("  %s --all-device              Run Level 4: Complete All-Device Scan\n", prog);
     printf("  %s --speed <mode>            fast | balanced | deep\n", prog);
     printf("  %s --full-hash               Compute complete SHA-256 even in fast/balanced mode\n", prog);
     printf("  %s --json                    Output structured JSON scan report\n", prog);
@@ -59,6 +60,7 @@ static void print_help(const char *prog) {
 static void print_model_info(void) {
     NsaAiThresholds th = nsa_ai_default_thresholds();
     printf("\n%s=== Offline Neural Classifier Info ===%s\n", CLR_BOLD, CLR_RESET);
+    printf("  Host Processor   : %s (x86/x86_64 & ARM/ARM64 cross-target engine)\n", NSA_HOST_ARCH);
     printf("  Model Version    : %s\n", NSA_MODEL_VERSION);
     printf("  Architecture     : 8 -> 10 (ReLU) -> 3 (Softmax MLP)\n");
     printf("  Weight Provenance: Predefined heuristic baseline weights (NOT dataset-trained)\n");
@@ -102,6 +104,7 @@ static void print_scan_json(const NsaScanOptions *opts, const NsaScanReport *rep
     printf("  \"organization\": "); print_json_escaped(NSA_ORG_NAME); printf(",\n");
     printf("  \"application\": "); print_json_escaped(NSA_APP_NAME); printf(",\n");
     printf("  \"version\": "); print_json_escaped(NSA_APP_VERSION); printf(",\n");
+    printf("  \"host_arch\": "); print_json_escaped(NSA_HOST_ARCH); printf(",\n");
     printf("  \"model_version\": "); print_json_escaped(NSA_MODEL_VERSION); printf(",\n");
     printf("  \"model_is_heuristic_baseline\": true,\n");
     printf("  \"scan_level\": "); print_json_escaped(nsa_level_str(opts->level)); printf(",\n");
@@ -123,6 +126,7 @@ static void print_scan_json(const NsaScanOptions *opts, const NsaScanReport *rep
     printf("    \"skipped_symlinks\": %llu,\n", (unsigned long long)report->skipped_symlinks);
     printf("    \"skipped_permissions\": %llu,\n", (unsigned long long)report->skipped_permissions);
     printf("    \"skipped_truncated_paths\": %llu,\n", (unsigned long long)report->skipped_truncated_paths);
+    printf("    \"duplicate_findings_skipped\": %llu,\n", (unsigned long long)report->duplicate_findings_skipped);
     printf("    \"read_errors\": %llu,\n", (unsigned long long)report->read_errors);
     printf("    \"max_depth_reached\": %d,\n", report->max_depth_reached);
     printf("    \"bytes_read\": %llu,\n", (unsigned long long)report->bytes_read);
@@ -136,6 +140,7 @@ static void print_scan_json(const NsaScanOptions *opts, const NsaScanReport *rep
         const NsaDetectionResult *r = &f->result;
         printf("    {\n");
         printf("      \"path\": "); print_json_escaped(f->path); printf(",\n");
+        printf("      \"duplicate_count\": %u,\n", f->duplicate_count);
         printf("      \"verdict\": "); print_json_escaped(nsa_verdict_str(r->final_verdict)); printf(",\n");
         printf("      \"aggregated_risk_score\": %.2f,\n", r->aggregated_risk_score);
         printf("      \"deterministic_score\": %.2f,\n", r->heuristic_risk_score);
@@ -151,7 +156,18 @@ static void print_scan_json(const NsaScanOptions *opts, const NsaScanReport *rep
         else printf("null");
         printf(",\n");
         printf("      \"partial_sha256\": "); print_json_escaped(r->integrity.partial_sha256); printf(",\n");
+        printf("      \"authenticode_trusted\": %s,\n", r->signature.authenticode_trusted ? "true" : "false");
+        printf("      \"signer_name\": ");
+        if (r->signature.signer_name[0] != '\0') print_json_escaped(r->signature.signer_name);
+        else printf("null");
+        printf(",\n");
+        printf("      \"protected_location\": %s,\n", r->is_protected_location ? "true" : "false");
         printf("      \"modified_during_scan\": %s,\n", r->integrity.modified_during_scan ? "true" : "false");
+        printf("      \"target_arch\": ");
+        if (r->format.arch[0] != '\0') print_json_escaped(r->format.arch);
+        else printf("null");
+        printf(",\n");
+        printf("      \"archive_entries_scanned\": %d,\n", r->format.archive_entries_scanned);
         printf("      \"reasons\": "); print_json_escaped(r->reasons); printf("\n");
         printf("    }%s\n", (i + 1 < report->count) ? "," : "");
     }
@@ -169,6 +185,10 @@ static void print_scan_summary(const NsaScanOptions *opts, const NsaScanReport *
     printf("  Dirs Visited     : %llu (Max Depth: %d)\n",
            (unsigned long long)report->dirs_visited, report->max_depth_reached);
     printf("  Files Scanned    : %llu\n", (unsigned long long)report->files_scanned);
+    if (report->duplicate_findings_skipped > 0) {
+        printf("  Duplicates Coll. : %llu (identical file hashes grouped)\n",
+               (unsigned long long)report->duplicate_findings_skipped);
+    }
     printf("  Skipped/Locked   : %llu (symlinks=%llu, perm=%llu, trunc=%llu, io_err=%llu)\n",
            (unsigned long long)report->files_skipped,
            (unsigned long long)report->skipped_symlinks,
@@ -186,7 +206,7 @@ static void print_scan_summary(const NsaScanOptions *opts, const NsaScanReport *
     } else if (report->count == 0) {
         printf("  Result           : %sCLEAN (0 threats found)%s\n", CLR_GREEN, CLR_RESET);
     } else {
-        printf("  Result           : %s%zu THREAT(S) DETECTED%s%s\n",
+        printf("  Result           : %s%zu UNIQUE THREAT(S) DETECTED%s%s\n",
                CLR_RED, report->count,
                report->findings_truncated ? " (findings list cap reached)" : "",
                CLR_RESET);
@@ -249,10 +269,14 @@ static NsaExitCode execute_and_present_scan(const NsaScanOptions *opts,
                 for (size_t i = 0; i < report.count; i++) {
                     const NsaThreatFinding *f = &report.items[i];
                     const NsaDetectionResult *r = &f->result;
-                    printf("  [%zu] %s (Risk: %.1f%% | Det: %.1f%% | ML*: %.1f%%) - %s\n",
+                    printf("  [%zu] %s (Risk: %.1f%% | Det: %.1f%% | ML*: %.1f%%) - %s",
                            i + 1, nsa_verdict_str(r->final_verdict),
                            r->aggregated_risk_score, r->heuristic_risk_score, r->ml.ml_risk_score,
                            f->path);
+                    if (f->duplicate_count > 1U) {
+                        printf(" (+%u duplicate copies)", f->duplicate_count - 1U);
+                    }
+                    printf("\n");
                     printf("      Hash (%s): %s | Reason: %s\n",
                            r->integrity.has_full_sha256 ? "full SHA-256" : "partial prefix",
                            r->integrity.has_full_sha256 ? r->integrity.full_sha256 : r->integrity.partial_sha256,
@@ -279,16 +303,17 @@ static void run_interactive_menu(void) {
         if (g_nsa_cancelled) g_nsa_cancelled = 0;
         print_banner();
         printf("\n%sMain Menu:%s\n", CLR_BOLD, CLR_RESET);
-        printf("  [1] Quick Scan   (High-risk user/temp/current locations)\n");
-        printf("  [2] Full Scan    (Entire drive / system deep inspection)\n");
-        printf("  [3] Custom Scan  (Select specific file or folder)\n");
-        printf("  [4] Scan Speed / Depth Profile [Current: %s]\n",
+        printf("  [1] Quick Scan      (High-risk user/temp/downloads locations)\n");
+        printf("  [2] Deep Scan       (Primary drive & system deep inspection)\n");
+        printf("  [3] Custom Scan     (Select specific file, archive, or folder)\n");
+        printf("  [4] All-Device Scan (Complete device sweep: all drives & shared storage)\n");
+        printf("  [5] Scan Speed / Depth Profile [Current: %s]\n",
                speed_overridden ? nsa_speed_str(preferred_speed) : "Auto by Level");
-        printf("  [5] Quarantine Vault (View / Verify / Restore isolated files)\n");
-        printf("  [6] Run Built-in QA & Security Self-Tests\n");
-        printf("  [7] Offline AI Model Info\n");
+        printf("  [6] Quarantine Vault (View / Verify / Restore isolated files)\n");
+        printf("  [7] Run Built-in Security Self-Tests\n");
+        printf("  [8] Threat Engine Info\n");
         printf("  [0] Exit\n");
-        printf("\nChoose an option (0-7): ");
+        printf("\nChoose an option (0-8): ");
         fflush(stdout);
 
         char choice[32];
@@ -300,7 +325,7 @@ static void run_interactive_menu(void) {
         } else if (choice[0] == '1') {
             NsaScanOptions opts = {
                 .level = NSA_LEVEL_QUICK,
-                .speed = speed_overridden ? preferred_speed : NSA_SPEED_FAST,
+                .speed = speed_overridden ? preferred_speed : NSA_SPEED_BALANCED,
                 .custom_path = NULL,
                 .force_full_hash = false,
                 .quiet = false,
@@ -338,11 +363,21 @@ static void run_interactive_menu(void) {
             };
             execute_and_present_scan(&opts, true, false);
         } else if (choice[0] == '4') {
+            NsaScanOptions opts = {
+                .level = NSA_LEVEL_ALL_DEVICE,
+                .speed = speed_overridden ? preferred_speed : NSA_SPEED_DEEP,
+                .custom_path = NULL,
+                .force_full_hash = false,
+                .quiet = false,
+                .thresholds = nsa_ai_default_thresholds()
+            };
+            execute_and_present_scan(&opts, true, false);
+        } else if (choice[0] == '5') {
             preferred_speed = prompt_speed_choice(preferred_speed);
             speed_overridden = true;
             printf("%s[OK]%s Speed profile set to %s.\n",
                    CLR_GREEN, CLR_RESET, nsa_speed_str(preferred_speed));
-        } else if (choice[0] == '5') {
+        } else if (choice[0] == '6') {
             size_t qcnt = 0;
             nsa_quarantine_list(&qcnt);
             if (qcnt > 0) {
@@ -365,12 +400,12 @@ static void run_interactive_menu(void) {
                     }
                 }
             }
-        } else if (choice[0] == '6') {
-            nsa_run_self_tests();
         } else if (choice[0] == '7') {
+            nsa_run_self_tests();
+        } else if (choice[0] == '8') {
             print_model_info();
         } else {
-            printf("%s[!]%s Invalid selection. Please choose 0-7.\n", CLR_YELLOW, CLR_RESET);
+            printf("%s[!]%s Invalid selection. Please choose 0-8.\n", CLR_YELLOW, CLR_RESET);
         }
 
         printf("\nPress Enter to continue...");
@@ -446,6 +481,9 @@ int main(int argc, char **argv) {
         } else if (strcmp(argv[i], "--full") == 0) {
             has_level = true;
             level = NSA_LEVEL_FULL;
+        } else if (strcmp(argv[i], "--all-device") == 0) {
+            has_level = true;
+            level = NSA_LEVEL_ALL_DEVICE;
         } else if (strcmp(argv[i], "--custom") == 0) {
             if (i + 1 >= argc) {
                 fprintf(stderr, "Error: --custom requires a file or directory path.\n");
@@ -519,8 +557,8 @@ int main(int argc, char **argv) {
     }
 
     if (!speed_set) {
-        if (level == NSA_LEVEL_QUICK) speed = NSA_SPEED_FAST;
-        else if (level == NSA_LEVEL_FULL) speed = NSA_SPEED_DEEP;
+        if (level == NSA_LEVEL_QUICK) speed = NSA_SPEED_BALANCED;
+        else if (level == NSA_LEVEL_FULL || level == NSA_LEVEL_ALL_DEVICE) speed = NSA_SPEED_DEEP;
         else speed = NSA_SPEED_BALANCED;
     }
 

@@ -6,6 +6,7 @@
  */
 
 #include "scanner.h"
+#include "sha256.h"
 
 typedef struct {
 #if NSA_OS_WINDOWS
@@ -105,6 +106,24 @@ void nsa_report_free(NsaScanReport *report) {
 }
 
 static bool report_add_finding(NsaScanReport *report, const NsaThreatFinding *finding) {
+    const char *fhash = finding->result.integrity.has_full_sha256
+                            ? finding->result.integrity.full_sha256
+                            : finding->result.integrity.partial_sha256;
+    uint64_t fsize = finding->result.integrity.actual_file_size;
+
+    for (size_t i = 0; i < report->count; i++) {
+        NsaThreatFinding *existing = &report->items[i];
+        if (existing->result.integrity.actual_file_size != fsize) continue;
+        const char *ehash = existing->result.integrity.has_full_sha256
+                                ? existing->result.integrity.full_sha256
+                                : existing->result.integrity.partial_sha256;
+        if (ehash[0] != '\0' && strcmp(ehash, fhash) == 0) {
+            existing->duplicate_count++;
+            report->duplicate_findings_skipped++;
+            return true;
+        }
+    }
+
     if (report->count >= NSA_MAX_THREATS) {
         report->findings_truncated = true;
         return false;
@@ -118,7 +137,11 @@ static bool report_add_finding(NsaScanReport *report, const NsaThreatFinding *fi
         report->items = tmp;
         report->capacity = new_cap;
     }
-    report->items[report->count++] = *finding;
+    report->items[report->count] = *finding;
+    if (report->items[report->count].duplicate_count == 0U) {
+        report->items[report->count].duplicate_count = 1U;
+    }
+    report->count++;
     return true;
 }
 
@@ -204,9 +227,22 @@ static void scan_single_file(const char *filepath,
     }
 
     if (res.final_verdict != NSA_VERDICT_CLEAN) {
+        if (!res.integrity.has_full_sha256 &&
+            res.integrity.actual_file_size <= (256ULL * 1024ULL * 1024ULL)) {
+            uint64_t full_bytes = 0;
+            char full_hex[65];
+            if (nsa_sha256_file(filepath, full_hex, &full_bytes) &&
+                full_bytes == res.integrity.actual_file_size) {
+                nsa_strlcpy(res.integrity.full_sha256, full_hex, 65);
+                nsa_strlcpy(res.integrity.partial_sha256, full_hex, 65);
+                res.integrity.has_full_sha256 = true;
+                res.integrity.bytes_hashed = full_bytes;
+            }
+        }
         NsaThreatFinding finding;
         memset(&finding, 0, sizeof(finding));
         nsa_strlcpy(finding.path, filepath, sizeof(finding.path));
+        finding.duplicate_count = 1U;
         finding.result = res;
         report_add_finding(report, &finding);
     }
@@ -351,6 +387,9 @@ static int resolve_max_depth(NsaScanLevel level, NsaScanSpeed speed) {
         if (speed == NSA_SPEED_FAST) return 4;
         if (speed == NSA_SPEED_BALANCED) return 16;
         return 64;
+    } else if (level == NSA_LEVEL_ALL_DEVICE) {
+        if (speed == NSA_SPEED_FAST) return 24;
+        return 64;
     } else {
         if (speed == NSA_SPEED_FAST) return 12;
         if (speed == NSA_SPEED_BALANCED) return 32;
@@ -447,6 +486,40 @@ bool nsa_run_scan(const NsaScanOptions *opts, NsaScanReport *report) {
             }
         }
 #endif
+    } else if (opts->level == NSA_LEVEL_ALL_DEVICE) {
+#if NSA_OS_WINDOWS
+        DWORD drives = GetLogicalDrives();
+        bool any = false;
+        for (int d = 0; d < 26 && !g_nsa_cancelled; d++) {
+            if (drives & (1U << d)) {
+                char root[8];
+                snprintf(root, sizeof(root), "%c:\\", 'A' + d);
+                UINT dt = GetDriveTypeA(root);
+                if (dt == DRIVE_FIXED || dt == DRIVE_REMOVABLE || dt == DRIVE_RAMDISK) {
+                    scan_directory_recursive(root, 0, max_depth, &visited, opts, report);
+                    any = true;
+                }
+            }
+        }
+        if (!any && !g_nsa_cancelled) {
+            scan_directory_recursive("C:\\", 0, max_depth, &visited, opts, report);
+        }
+#else
+        const char *device_roots[5] = {"/storage/emulated/0", "/sdcard", "/mnt", "/media", "/"};
+        for (int r = 0; r < 5 && !g_nsa_cancelled; r++) {
+            bool is_dir = false, is_sym = false;
+            if (path_exists_nofollow(device_roots[r], &is_dir, &is_sym) && is_dir) {
+                scan_directory_recursive(device_roots[r], 0, max_depth, &visited, opts, report);
+            }
+        }
+        const char *home = getenv("HOME");
+        if (home && !g_nsa_cancelled) {
+            bool is_dir = false, is_sym = false;
+            if (path_exists_nofollow(home, &is_dir, &is_sym) && is_dir) {
+                scan_directory_recursive(home, 0, max_depth, &visited, opts, report);
+            }
+        }
+#endif
     } else {
 #if NSA_OS_WINDOWS
         DWORD drives = GetLogicalDrives();
@@ -487,10 +560,11 @@ bool nsa_run_scan(const NsaScanOptions *opts, NsaScanReport *report) {
 
 const char *nsa_level_str(NsaScanLevel level) {
     switch (level) {
-        case NSA_LEVEL_QUICK:  return "Quick Scan";
-        case NSA_LEVEL_FULL:   return "Full Scan";
-        case NSA_LEVEL_CUSTOM: return "Custom Scan";
-        default:               return "Unknown";
+        case NSA_LEVEL_QUICK:      return "Quick Scan";
+        case NSA_LEVEL_FULL:       return "Full Scan";
+        case NSA_LEVEL_CUSTOM:     return "Custom Scan";
+        case NSA_LEVEL_ALL_DEVICE: return "All-Device Scan";
+        default:                   return "Unknown";
     }
 }
 

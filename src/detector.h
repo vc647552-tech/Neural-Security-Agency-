@@ -20,7 +20,11 @@ typedef struct {
     bool matched;
     bool eicar_test_sig;
     bool known_hash_match;
+    bool pe_has_cert_table;
+    bool authenticode_checked;
+    bool authenticode_trusted;
     char detail[128];
+    char signer_name[128];
 } NsaSignatureEvidence;
 
 typedef struct {
@@ -29,11 +33,18 @@ typedef struct {
     bool is_macho;
     bool is_shebang;
     bool is_zip_or_archive;
+    bool is_gzip;
+    bool is_compressed_package;
     bool is_pdf;
+    bool has_wx_section;
+    bool has_packer_section;
+    bool is_archive_scanned;
+    int archive_entries_scanned;
     bool extension_mismatch;
     bool double_extension;
     bool hidden_executable;
     double format_risk; /* 0.0 to 1.0 */
+    char arch[48];      /* Detected x86/x86_64/ARM/ARM64/Universal binary architecture */
 } NsaFormatEvidence;
 
 typedef struct {
@@ -48,6 +59,7 @@ typedef struct {
     double obfuscation_score; /* 0.0 to 1.0 */
     double persistence_score; /* 0.0 to 1.0 */
     int indicator_count;
+    int high_conf_count;
 } NsaHeuristicEvidence;
 
 typedef struct {
@@ -72,6 +84,7 @@ typedef struct {
     NsaIntegrityEvidence integrity;
     NsaMlPrediction ml;
 
+    bool is_protected_location;
     double heuristic_risk_score;  /* 0.0 to 100.0 deterministic score */
     double aggregated_risk_score; /* 0.0 to 100.0 combined score */
     NsaThreatVerdict final_verdict;

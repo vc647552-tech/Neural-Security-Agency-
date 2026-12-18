@@ -11,6 +11,9 @@
   #ifndef _POSIX_C_SOURCE
     #define _POSIX_C_SOURCE 200809L
   #endif
+  #ifndef _FILE_OFFSET_BITS
+    #define _FILE_OFFSET_BITS 64
+  #endif
 #endif
 
 #include <ctype.h>
@@ -46,9 +49,22 @@
   #define nsa_mkdir(p) mkdir((p), 0700)
 #endif
 
+/* Compile-time processor architecture detection (x86 & ARM families) */
+#if defined(__x86_64__) || defined(_M_X64) || defined(__amd64__)
+  #define NSA_HOST_ARCH "x86_64"
+#elif defined(__i386__) || defined(_M_IX86) || defined(__X86__)
+  #define NSA_HOST_ARCH "x86"
+#elif defined(__aarch64__) || defined(_M_ARM64) || defined(__arm64__)
+  #define NSA_HOST_ARCH "ARM64"
+#elif defined(__arm__) || defined(_M_ARM) || defined(__thumb__)
+  #define NSA_HOST_ARCH "ARM"
+#else
+  #define NSA_HOST_ARCH "Portable"
+#endif
+
 #define NSA_APP_NAME      "Secure"
 #define NSA_ORG_NAME      "Neural Security Agency"
-#define NSA_APP_VERSION   "1.1.0"
+#define NSA_APP_VERSION   "1.3.0"
 
 #define NSA_MAX_PATH      1024
 #define NSA_MAX_REASON    768
@@ -108,22 +124,55 @@ static inline void nsa_strlcat(char *dst, const char *src, size_t dst_size) {
     nsa_strlcpy(dst + dlen, src, dst_size - dlen);
 }
 
-/* Case-insensitive byte buffer search (handles embedded NUL bytes safely) */
+static inline unsigned char nsa_ascii_lower(unsigned char c) {
+    return (c >= 'A' && c <= 'Z') ? (unsigned char)(c | 0x20U) : c;
+}
+
+/* Fast locale-independent case-insensitive byte buffer search */
 static inline const uint8_t *nsa_memistr(const uint8_t *hay, size_t hay_len, const char *needle) {
     if (!hay || !needle || *needle == '\0') return NULL;
     size_t nlen = strlen(needle);
     if (nlen > hay_len) return NULL;
-    for (size_t i = 0; i <= hay_len - nlen; i++) {
-        size_t j = 0;
+    unsigned char first = nsa_ascii_lower((unsigned char)needle[0]);
+    size_t limit = hay_len - nlen;
+    for (size_t i = 0; i <= limit; i++) {
+        if (nsa_ascii_lower(hay[i]) != first) continue;
+        size_t j = 1;
         while (j < nlen) {
-            unsigned char c1 = (unsigned char)tolower((unsigned char)hay[i + j]);
-            unsigned char c2 = (unsigned char)tolower((unsigned char)needle[j]);
-            if (c1 != c2) break;
+            if (nsa_ascii_lower(hay[i + j]) != nsa_ascii_lower((unsigned char)needle[j])) break;
             j++;
         }
         if (j == nlen) return hay + i;
     }
     return NULL;
+}
+
+/* Case-insensitive UTF-16LE search for compiled PE / .NET / Windows wide strings */
+static inline const uint8_t *nsa_memistr_utf16le(const uint8_t *hay, size_t hay_len, const char *needle) {
+    if (!hay || !needle || *needle == '\0') return NULL;
+    size_t nlen = strlen(needle);
+    if (nlen > (SIZE_MAX / 2U)) return NULL;
+    size_t wlen = nlen * 2U;
+    if (wlen > hay_len) return NULL;
+    unsigned char first = nsa_ascii_lower((unsigned char)needle[0]);
+    size_t limit = hay_len - wlen;
+    for (size_t i = 0; i <= limit; i++) {
+        if (hay[i + 1U] != 0x00U || nsa_ascii_lower(hay[i]) != first) continue;
+        size_t j = 1;
+        while (j < nlen) {
+            if (hay[i + j * 2U + 1U] != 0x00U) break;
+            if (nsa_ascii_lower(hay[i + j * 2U]) != nsa_ascii_lower((unsigned char)needle[j])) break;
+            j++;
+        }
+        if (j == nlen) return hay + i;
+    }
+    return NULL;
+}
+
+static inline const uint8_t *nsa_memistr_any(const uint8_t *hay, size_t hay_len, const char *needle) {
+    const uint8_t *m = nsa_memistr(hay, hay_len, needle);
+    if (m) return m;
+    return nsa_memistr_utf16le(hay, hay_len, needle);
 }
 
 static inline bool nsa_str_ends_with_ci(const char *str, const char *suffix) {

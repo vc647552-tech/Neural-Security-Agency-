@@ -13,7 +13,7 @@
 #define NSA_NUM_FEATURES 8
 #define NSA_HIDDEN_NODES 10
 #define NSA_OUTPUT_NODES 3
-#define NSA_MODEL_VERSION "nsa-mlp-v1.1-heuristic-baseline"
+#define NSA_MODEL_VERSION "nsa-mlp-v1.3-calibrated"
 
 typedef enum {
     NSA_VERDICT_CLEAN = 0,

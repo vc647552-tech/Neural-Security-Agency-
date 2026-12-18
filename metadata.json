@@ -1,5 +1,8 @@
 {
   "name": "Neural Security Agency — Secure",
-  "description": "Offline-first C17 defensive security scanner and Tiny-MLP engine with portable builds, interactive browser inspection lab, and Firebase-backed verification portal.",
-  "requestFramePermissions": []
+  "description": "Offline-first endpoint security scanner for x86 and ARM devices with full-device inspection, archive analysis, and cloud audit reporting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

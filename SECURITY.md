@@ -1,7 +1,7 @@
 # Security Policy
 
 ## Project Scope
-**Secure** by **Neural Security Agency** is an offline-first C17 defensive file scanner and quarantine utility. It performs read-only inspection and never executes scanned files or transmits telemetry over a network.
+**Secure** by **Neural Security Agency** is an offline-first defensive file scanner and quarantine utility. It performs read-only inspection and never executes scanned files or transmits telemetry over a network.
 
 ## Security Guarantees & Honest Boundaries
 - **Non-Destructive Scanning:** Scanning never deletes, truncates, or modifies target files. Removal or quarantine only occurs after explicit user confirmation.

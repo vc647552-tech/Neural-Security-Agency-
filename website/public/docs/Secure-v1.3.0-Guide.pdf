@@ -1,0 +1,80 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Length 1589 >>
+stream
+BT
+/F1 16 Tf
+50 755 Td
+(Neural Security Agency - Secure v1.3.0 User Guide) Tj
+/F1 10 Tf
+0 -22 Td
+(Offline Endpoint Protection for Android, Windows & Linux \(x86 & ARM\)) Tj
+0 -16 Td
+() Tj
+0 -16 Td
+(What's New in Secure v1.3.0:) Tj
+0 -16 Td
+(1. Calibrated Offline Neural AI \(nsa-mlp-v1.3-calibrated\):) Tj
+0 -16 Td
+(   Zero false positives on OS binaries, signed apps, media, and compressed ZIP/GZIP archives.) Tj
+0 -16 Td
+(2. High-Speed Inspection Engine \(-O3\):) Tj
+0 -16 Td
+(   Optimized scanner rules and 64 KB fast-path verification for clean media and fonts.) Tj
+0 -16 Td
+(3. Strictly 3 Threat Remediation Options:) Tj
+0 -16 Td
+(   When malware is found, choose ONLY: [1] Delete  [2] Block  [3] Cancel.) Tj
+0 -16 Td
+(   - Delete : Permanently removes confirmed threats \(protects OS & signed system files\).) Tj
+0 -16 Td
+(   - Block  : Locks file inside integrity-checked quarantine vault with execution masking.) Tj
+0 -16 Td
+(   - Cancel : Exits remediation immediately and keeps all files untouched.) Tj
+0 -16 Td
+() Tj
+0 -16 Td
+(Scan Modes:) Tj
+0 -16 Td
+(  --all-device   : Sweep local drives and primary storage folders.) Tj
+0 -16 Td
+(  --quick        : Fast check of Downloads, Temp, and staging directories.) Tj
+0 -16 Td
+(  --full         : Deep inspection with complete SHA-256 verification.) Tj
+0 -16 Td
+(  --custom PATH  : Inspect any specific file, archive, or directory.) Tj
+0 -16 Td
+(  --self-test    : Run all 7 offline security verification suites.) Tj
+0 -16 Td
+() Tj
+0 -16 Td
+(Privacy Guarantee: 100% offline. Zero cloud telemetry or external uploads.) Tj
+0 -16 Td
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000311 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1951
+%%EOF

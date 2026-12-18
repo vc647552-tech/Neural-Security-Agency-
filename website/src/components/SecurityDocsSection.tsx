@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Layers } from 'lucide-react';
+import { FileText, Layers } from 'lucide-react';
+import { RELEASE_VERSION, USER_GUIDE_PDF_URL } from '../data/releases';
 
 type DocTab = 'pipeline' | 'cli' | 'security' | 'releases';
 
@@ -7,62 +8,62 @@ const PIPELINE_STAGES = [
   {
     id: 'sha256',
     step: '01',
-    name: 'SHA-256 & Identity Lock',
-    file: 'src/sha256.c',
+    name: 'SHA-256 Hash & File Identity Lock',
+    tag: 'Layer 1',
     summary:
-      'Hashes inspected file streams with FIPS 180-4 SHA-256 while locking device/inode metadata via lstat to prevent TOCTOU swaps.',
+      'Hashes inspected file streams using standard SHA-256 while locking device and inode identity before any remediation action.',
   },
   {
     id: 'format',
     step: '02',
-    name: 'Format & Masquerading Check',
-    file: 'src/detector.c',
+    name: 'x86/ARM Executables & ZIP/GZIP Unpacking',
+    tag: 'Layer 2',
     summary:
-      'Verifies ELF, PE/MZ, Mach-O, shebang, PDF, and ZIP headers against filenames to catch disguised executables and double extensions.',
+      'Parses x86, x86_64, ARM, and ARM64 ELF, PE, and Mach-O headers and safely decompresses ZIP and GZIP archive entries in memory.',
   },
   {
     id: 'entropy',
     step: '03',
-    name: 'Shannon Entropy Analysis',
-    file: 'src/detector.c',
+    name: 'Corroborated Entropy & False-Positive Shield',
+    tag: 'Layer 3',
     summary:
-      'Profiles overall and per-64 KB chunk byte entropy [0.0, 8.0] to flag packed or encrypted stubs while ignoring normal compressed media.',
+      'Profiles overall and per-chunk entropy across files while validating compressed archives and signed binaries so normal tools stay CLEAN.',
   },
   {
     id: 'overlap',
     step: '04',
-    name: '128-Byte Overlap Window',
-    file: 'src/detector.c',
+    name: 'Wide-String & Processor Shellcode Rules',
+    tag: 'Layer 4',
     summary:
-      'Preserves trailing bytes across 64 KB reads so injected API names, persistence strings, or signature markers across chunk splits are caught.',
+      'Scans overlapping windows across chunk boundaries for ASCII, UTF-16LE commands, and x86/ARM shellcode sequences.',
   },
   {
-    id: 'mlp',
+    id: 'classifier',
     step: '05',
-    name: 'Offline Tiny-MLP Classifier',
-    file: 'src/neural_ai.c',
+    name: 'Offline Neural Behavior Scorer',
+    tag: 'Layer 5',
     summary:
-      'Runs an 8 → 10 → 3 ReLU/Softmax classifier locally using transparent heuristic baseline weights with zero network calls.',
+      'Scores behavioral features locally using deterministic neural weights with zero internet connectivity or external servers.',
   },
   {
     id: 'quarantine',
     step: '06',
-    name: 'NSAQ1 Atomic Quarantine',
-    file: 'src/quarantine.c',
+    name: 'Transaction-Safe Quarantine Vault',
+    tag: 'Layer 6',
     summary:
-      'Copies flagged files into .nsa_quarantine/ using O_EXCL, fsync, SHA-256 verification, and atomic manifest updates before unlinking originals.',
+      'Isolates flagged threats into an integrity-checked vault with backup recovery and full file restore on user confirmation.',
   },
 ];
 
 const CLI_FLAGS = [
-  { flag: '--quick', desc: 'Level 1 fast scan across user, temp, and working folders.' },
-  { flag: '--full', desc: 'Level 2 full directory inspection with complete SHA-256 hashing.' },
-  { flag: '--custom <path>', desc: 'Level 3 scan of a specific file or folder.' },
-  { flag: '--speed fast|balanced|deep', desc: 'Sets byte limit (64 KB / 4 MB / full file).' },
-  { flag: '--json --no-prompt', desc: 'Machine-readable JSON output for automation.' },
-  { flag: '--quarantine-verify', desc: 'Verifies integrity of all quarantined NSAQ1 files.' },
-  { flag: '--restore <id> [--overwrite]', desc: 'Restores a quarantined file safely.' },
-  { flag: '--self-test', desc: 'Runs all 6 built-in C17 QA and security tests.' },
+  { flag: '--all-device', desc: 'All-Device Scan: sweeps mounted drives and primary storage roots.' },
+  { flag: '--quick', desc: 'Quick Scan: fast inspection across downloads, temp, and staging folders.' },
+  { flag: '--full', desc: 'Deep Scan: full directory inspection with complete SHA-256 verification.' },
+  { flag: '--custom <path>', desc: 'Custom Scan: inspect any specific file, folder, or archive.' },
+  { flag: '--speed fast|balanced|deep', desc: 'Sets inspection byte budget (64 KB / 4 MB / full stream).' },
+  { flag: '--json --no-prompt', desc: 'Emits structured JSON scan reports for workstation automation.' },
+  { flag: '--quarantine-verify', desc: 'Verifies SHA-256 integrity of every isolated file in vault.' },
+  { flag: '--self-test', desc: 'Runs all 7 built-in security verification checks locally.' },
 ];
 
 export const SecurityDocsSection: React.FC = () => {
@@ -74,15 +75,25 @@ export const SecurityDocsSection: React.FC = () => {
     PIPELINE_STAGES.find((s) => s.id === activeStageId) ?? PIPELINE_STAGES[0];
 
   return (
-    <section id="docs" className="py-12 lg:py-16 bg-slate-50 border-b border-slate-200">
+    <section id="docs" className="scroll-mt-16 py-12 lg:py-16 bg-slate-50 border-b border-slate-200">
       <div id="architecture" className="max-w-5xl mx-auto px-6 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="space-y-1.5">
             <h2 className="text-2xl font-bold tracking-tight text-slate-950">
-              How Secure Works & Docs
+              How Secure Protects Your Device
             </h2>
             <p className="text-sm text-slate-600">
-              Detection pipeline, CLI reference, security disclosures, and CI/Android details.
+              Protection layers, all-device scan modes, privacy safeguards, and{' '}
+              <a
+                href={USER_GUIDE_PDF_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-blue-700 font-semibold hover:underline underline-offset-4"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>read the User Guide (PDF)</span>
+              </a>
+              .
             </p>
           </div>
 
@@ -93,10 +104,10 @@ export const SecurityDocsSection: React.FC = () => {
           >
             {(
               [
-                ['pipeline', 'Pipeline'],
-                ['cli', 'CLI'],
-                ['security', 'Security'],
-                ['releases', 'Releases & CI'],
+                ['pipeline', 'Protection Layers'],
+                ['cli', 'Scan Modes & CLI'],
+                ['security', 'Privacy & Safety'],
+                ['releases', `Release v${RELEASE_VERSION}`],
               ] as [DocTab, string][]
             ).map(([id, label]) => (
               <button
@@ -142,7 +153,7 @@ export const SecurityDocsSection: React.FC = () => {
                           selected ? 'text-blue-300' : 'text-slate-400'
                         }`}
                       >
-                        {stage.file}
+                        {stage.tag}
                       </span>
                     </button>
                   );
@@ -154,7 +165,7 @@ export const SecurityDocsSection: React.FC = () => {
                   {!imgFailed ? (
                     <img
                       src="/images/engine_neural_layers.jpg"
-                      alt="Layered diagram of the Secure C17 detection pipeline"
+                      alt="Layered security inspection workflow diagram"
                       referrerPolicy="no-referrer"
                       onError={() => setImgFailed(true)}
                       className="w-full h-48 object-cover"
@@ -162,12 +173,12 @@ export const SecurityDocsSection: React.FC = () => {
                   ) : (
                     <div className="h-48 p-6 flex items-center gap-3 text-slate-700">
                       <Layers className="w-6 h-6 text-blue-700" />
-                      <span className="text-xs font-mono">6-Stage C17 Inspection Pipeline</span>
+                      <span className="text-xs font-mono">6-Stage Local Inspection Engine</span>
                     </div>
                   )}
                 </div>
                 <div className="space-y-1.5">
-                  <p className="text-xs font-mono text-blue-700">{activeStage.file}</p>
+                  <p className="text-xs font-mono text-blue-700">{activeStage.tag}</p>
                   <h3 className="text-lg font-bold text-slate-950">
                     {activeStage.step}. {activeStage.name}
                   </h3>
@@ -196,30 +207,31 @@ export const SecurityDocsSection: React.FC = () => {
           {tab === 'security' && (
             <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-1.5">
-                <h3 className="text-sm font-bold text-slate-950">01. Quarantine Is Neutralization</h3>
+                <h3 className="text-sm font-bold text-slate-950">01. Execution Neutralization</h3>
                 <p className="text-sm text-slate-600 leading-relaxed">
-                  Quarantined files use NSAQ1 headers, <code className="font-mono text-xs">0600</code> permissions, and{' '}
-                  <code className="font-mono text-xs">0xA7</code> masking to block accidental execution—not cryptographic encryption.
+                  Quarantined files receive locked file permissions and execution masking inside an
+                  isolated vault so they cannot be accidentally launched.
                 </p>
               </div>
               <div className="space-y-1.5">
-                <h3 className="text-sm font-bold text-slate-950">02. Heuristic Neural Weights</h3>
+                <h3 className="text-sm font-bold text-slate-950">02. Zero Cloud Uploads</h3>
                 <p className="text-sm text-slate-600 leading-relaxed">
-                  The Tiny-MLP uses handcrafted baseline weights alongside deterministic rules rather than a cloud-trained black box.
+                  Every scan runs 100% locally on your device with no background telemetry or unknown
+                  remote file transmissions.
                 </p>
               </div>
               <div className="space-y-1.5">
-                <h3 className="text-sm font-bold text-slate-950">03. Honest Hash Reporting</h3>
+                <h3 className="text-sm font-bold text-slate-950">03. Transparent Hash Reporting</h3>
                 <p className="text-sm text-slate-600 leading-relaxed">
-                  Fast and Balanced scans report <code className="font-mono text-xs">partial_sha256</code> clearly; Deep and{' '}
-                  <code className="font-mono text-xs">--full-hash</code> hash full streams.
+                  Quick scans clearly label partial prefix digests, while Deep and All-Device checks
+                  verify complete SHA-256 stream hashes.
                 </p>
               </div>
               <div className="space-y-1.5">
                 <h3 className="text-sm font-bold text-slate-950">04. Atomic Crash Recovery</h3>
                 <p className="text-sm text-slate-600 leading-relaxed">
-                  Originals remain untouched until <code className="font-mono text-xs">fsync</code> and SHA-256 verification succeed, with automatic{' '}
-                  <code className="font-mono text-xs">manifest.bak</code> fallback.
+                  Originals are never removed until disk flush and SHA-256 integrity checks pass,
+                  backed by automatic manifest recovery.
                 </p>
               </div>
             </div>
@@ -229,22 +241,40 @@ export const SecurityDocsSection: React.FC = () => {
             <div className="p-6 space-y-5">
               <div className="space-y-1.5">
                 <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="text-sm font-bold text-slate-950">v1.1.0 — Security Audit & Multi-Platform CI</h3>
-                  <span className="text-xs font-mono text-slate-500">2026-12-17</span>
+                  <h3 className="text-sm font-bold text-slate-950">
+                    v{RELEASE_VERSION} — Calibrated Neural AI, High-Speed Engine &amp; Delete / Block / Cancel Actions
+                  </h3>
+                  <span className="text-xs font-mono text-slate-500">2026-12-18</span>
                 </div>
                 <p className="text-sm text-slate-600 leading-relaxed">
-                  Transaction-safe quarantine, TOCTOU file identity checks, 128-byte overlap sliding window, JSON output,
-                  Android JNI bridge (<code className="font-mono text-xs">android/jni/nsa_jni.c</code>), and{' '}
-                  <code className="font-mono text-xs">.github/workflows/release.yml</code> across Linux, Windows, macOS, and Android.
+                  Calibrated offline neural weights (<code className="font-mono text-xs">nsa-mlp-v1.3</code>),
+                  high-speed media fast-path with OS system protection across Windows, Linux, and Android,
+                  plus strictly 3 user-controlled threat actions: <strong>Delete</strong>,{' '}
+                  <strong>Block</strong>, and <strong>Cancel</strong>.
                 </p>
               </div>
               <div className="pt-4 border-t border-slate-200 space-y-1.5">
                 <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="text-sm font-bold text-slate-950">v1.0.0 — Initial Pure C17 Engine</h3>
+                  <h3 className="text-sm font-bold text-slate-950">
+                    v1.2.0 — All-Device Scan, Archive Protection &amp; Separate x86/ARM Builds
+                  </h3>
+                  <span className="text-xs font-mono text-slate-500">2026-12-18</span>
+                </div>
+                <p className="text-sm text-slate-600 leading-relaxed">
+                  Introduced All-Device Scan across Desktop, Laptop, Tablet, Mobile, and Browser workflows,
+                  in-memory <code className="font-mono text-xs">.zip</code> and{' '}
+                  <code className="font-mono text-xs">.gz</code> inspection, and separate{' '}
+                  <code className="font-mono text-xs">x86</code> and <code className="font-mono text-xs">ARM</code> packages.
+                </p>
+              </div>
+              <div className="pt-4 border-t border-slate-200 space-y-1.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h3 className="text-sm font-bold text-slate-950">v1.1.0 — Security Audit &amp; Quarantine Recovery</h3>
                   <span className="text-xs font-mono text-slate-500">2026-12-17</span>
                 </div>
-                <p className="text-sm text-slate-600">
-                  Core C17 offline scanner, FIPS 180-4 SHA-256, Shannon entropy, and 3-level CLI.
+                <p className="text-sm text-slate-600 leading-relaxed">
+                  Transaction-safe quarantine, TOCTOU file identity checks, cross-chunk signature overlap,
+                  and structured JSON automation reports.
                 </p>
               </div>
             </div>

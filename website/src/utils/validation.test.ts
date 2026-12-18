@@ -9,7 +9,7 @@ import {
   validateInquiryDraft,
   validateReportDraft,
 } from './validation';
-import { APP_DOWNLOADS } from '../data/releases';
+import { ALL_VERIFIABLE_HASHES, OS_APPS } from '../data/releases';
 
 test('generateSafeDocId produces blueprint-compliant IDs', () => {
   const id = generateSafeDocId('report');
@@ -36,8 +36,8 @@ test('validateReportDraft rejects invalid notes or SHA-256 and accepts valid pay
     verdict: 'CLEAN',
     riskScore: 4.2,
     entropy: 5.91,
-    sha256Prefix: 'bebfbcf74cc2d92a66b28037e7e4bda1',
-    notes: 'Verified AppImage passed all 6 built-in C17 QA tests.',
+    sha256Prefix: 'a12d711c0160d7e1203130d37e04c982',
+    notes: 'Verified AppImage passed all 7 built-in security verification checks.',
     visibility: 'public',
   });
   assert.equal(ok.valid, true);
@@ -56,28 +56,41 @@ test('validateInquiryDraft rejects bad email or short summary and accepts valid 
   const ok = validateInquiryDraft({
     organization: 'Northbridge Manufacturing',
     contactEmail: 'security@northbridge.example',
-    targetPlatform: 'Multi-Platform C17',
-    scopeSummary: 'Evaluating air-gapped C17 scanner deployment across 40 Linux and Windows hosts.',
+    targetPlatform: 'Linux x86_64',
+    scopeSummary: 'Evaluating air-gapped x86 and ARM scanner deployment across 40 hosts.',
   });
   assert.equal(ok.valid, true);
 });
 
-test('all downloadable native apps exist on disk with exact SHA-256, byte count, and zero portable archives or scripts', () => {
+test('all downloadable Android, Windows, Linux, source, and PDF assets exist with exact SHA-256 and zero scripts', () => {
   const downloadsDir = path.resolve(process.cwd(), 'website/public/downloads');
   const filesOnDisk = fs.readdirSync(downloadsDir);
 
   for (const fname of filesOnDisk) {
     assert.equal(/\.(bat|cmd|sh)$/i.test(fname), false, `Build script must not appear in downloads: ${fname}`);
-    assert.equal(/\.(tar\.gz|tgz|zip)$/i.test(fname), false, `Portable archive must not appear in downloads: ${fname}`);
   }
 
-  assert.equal(APP_DOWNLOADS.length, 3);
+  assert.equal(OS_APPS.length, 3);
 
-  for (const app of APP_DOWNLOADS) {
-    const appPath = path.join(downloadsDir, app.filename);
-    const appBuf = fs.readFileSync(appPath);
-    assert.equal(appBuf.length, app.sizeBytes);
-    const appHash = crypto.createHash('sha256').update(appBuf).digest('hex');
-    assert.equal(appHash, app.sha256);
+  for (const app of OS_APPS) {
+    for (const variant of app.variants) {
+      const filePath = path.join(downloadsDir, variant.filename);
+      const buf = fs.readFileSync(filePath);
+      assert.equal(buf.length, variant.sizeBytes, `Byte count mismatch for ${variant.filename}`);
+      const hash = crypto.createHash('sha256').update(buf).digest('hex');
+      assert.equal(hash, variant.sha256, `SHA-256 mismatch for ${variant.filename}`);
+    }
   }
+
+  for (const entry of ALL_VERIFIABLE_HASHES) {
+    const filePath = path.join(downloadsDir, entry.filename);
+    const buf = fs.readFileSync(filePath);
+    const hash = crypto.createHash('sha256').update(buf).digest('hex');
+    assert.equal(hash, entry.sha256, `Manifest hash mismatch for ${entry.filename}`);
+  }
+
+  const pdfPath = path.resolve(process.cwd(), 'website/public/docs/Secure-v1.3.0-Guide.pdf');
+  const pdfBuf = fs.readFileSync(pdfPath);
+  assert.equal(pdfBuf.subarray(0, 5).toString('latin1'), '%PDF-');
+  assert.ok(!filesOnDisk.some((f) => f.includes('v1.2.0')), 'No stale v1.2.0 archives remain');
 });

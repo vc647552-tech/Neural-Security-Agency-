@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { Menu, ShieldCheck, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
+import { RELEASE_VERSION, SOURCE_BUNDLE_HREF } from '../data/releases';
 
 const NAV_LINKS = [
-  { href: '#downloads', label: 'Downloads' },
-  { href: '#lab', label: 'Scanner Lab' },
-  { href: '#docs', label: 'Docs' },
+  { href: '#downloads', label: 'x86 & ARM' },
+  { href: '#lab', label: 'Scanner' },
+  { href: '#docs', label: 'Protection' },
   { href: '#portal', label: 'Portal' },
+  { href: '#ui-ux', label: 'UI & UX' },
 ];
 
 export const TopBar: React.FC = () => {
@@ -16,9 +18,16 @@ export const TopBar: React.FC = () => {
       <div className="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
         <a
           href="#top"
-          className="inline-flex items-center gap-2 text-base font-bold tracking-tight text-slate-950 whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-2.5 text-base font-bold tracking-tight text-slate-950 whitespace-nowrap shrink-0"
         >
-          <ShieldCheck className="w-5 h-5 text-blue-700 shrink-0" aria-hidden="true" />
+          <img
+            src="/images/nsa-brand-icon.png"
+            alt="Neural Security Agency crest"
+            width={32}
+            height={32}
+            referrerPolicy="no-referrer"
+            className="w-8 h-8 rounded-lg object-cover border border-slate-200 shadow-xs shrink-0"
+          />
           <span>Neural Security Agency</span>
         </a>
 
@@ -39,10 +48,11 @@ export const TopBar: React.FC = () => {
 
         <div className="flex items-center gap-3 shrink-0">
           <a
-            href="#downloads"
+            href={SOURCE_BUNDLE_HREF}
+            download={`Secure-v${RELEASE_VERSION}-Source.tar.gz`}
             className="hidden sm:inline-flex items-center justify-center px-4 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0"
           >
-            Download v1.1.0
+            Get Secure v{RELEASE_VERSION}
           </a>
           <button
             type="button"
@@ -72,11 +82,12 @@ export const TopBar: React.FC = () => {
             </a>
           ))}
           <a
-            href="#downloads"
+            href={SOURCE_BUNDLE_HREF}
+            download={`Secure-v${RELEASE_VERSION}-Source.tar.gz`}
             onClick={() => setMobileOpen(false)}
             className="mt-2 inline-flex w-full items-center justify-center px-4 py-2.5 text-sm font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 transition-colors"
           >
-            Download v1.1.0
+            Download Source Code (v{RELEASE_VERSION})
           </a>
         </nav>
       )}
