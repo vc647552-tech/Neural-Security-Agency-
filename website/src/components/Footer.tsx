@@ -17,10 +17,13 @@ export const Footer: React.FC = () => {
             Architecture
           </a>
           <a href="#downloads" className="hover:text-white transition-colors">
-            Portable Downloads
+            Downloads
           </a>
           <a href="#lab" className="hover:text-white transition-colors">
             Scanner Lab
+          </a>
+          <a href="#docs" className="hover:text-white transition-colors">
+            Docs & Transparency
           </a>
           <a href="#portal" className="hover:text-white transition-colors">
             Firebase Portal

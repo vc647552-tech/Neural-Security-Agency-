@@ -4,8 +4,9 @@ import { auth } from './firebase';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { TopBar } from './components/TopBar';
 import { HeroSection } from './components/HeroSection';
+import { ArchitectureVisualizer } from './components/ArchitectureVisualizer';
 import { DownloadsSection } from './components/DownloadsSection';
-import { ArchitectureSection } from './components/ArchitectureSection';
+import { SecurityDocsSection } from './components/SecurityDocsSection';
 import { ScannerLabSection } from './components/ScannerLabSection';
 import { PortalSection } from './components/PortalSection';
 import { Footer } from './components/Footer';
@@ -29,12 +30,13 @@ export const App: React.FC = () => {
         <TopBar />
         <main className="flex-1">
           <HeroSection />
+          <ArchitectureVisualizer />
           <DownloadsSection user={user} />
-          <ArchitectureSection />
           <ScannerLabSection
             user={user}
             onReportSaved={() => setPortalRefresh((n) => n + 1)}
           />
+          <SecurityDocsSection />
           <PortalSection
             user={user}
             authReady={authReady}

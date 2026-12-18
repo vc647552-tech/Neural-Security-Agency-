@@ -1,0 +1,109 @@
+{
+  "organization": "Neural Security Agency",
+  "application": "Secure",
+  "version": "1.1.0",
+  "license": "MIT",
+  "generatedAt": "2026-12-17T19:50:00Z",
+  "buildEnvironment": "Linux x86_64 GNU/Linux (GCC 12.2.0, glibc)",
+  "qaSuite": "6/6 built-in C17 security & integrity suites passed",
+  "verifiedLocalBinaries": [
+    {
+      "file": "secure-linux-x86_64",
+      "href": "/downloads/secure-linux-x86_64",
+      "sizeBytes": 93704,
+      "sha256": "aedb55011d124c4cad240c3144d53ca3f94b16fcb63491910fe2091ba14610df",
+      "packageArtifact": {
+        "file": "secure-v1.1.0-linux-x86_64.tar.gz",
+        "href": "/downloads/secure-v1.1.0-linux-x86_64.tar.gz",
+        "sizeBytes": 46482,
+        "sha256": "c2317fd8c874ac46a082cf36438e6f406bf6fa827f83cfc325e33e281f5b8c5b"
+      },
+      "os": "Linux",
+      "arch": "x86_64",
+      "linking": "Dynamic ELF64 PIE (libc.so.6, libm.so.6)",
+      "selfTest": "PASS (6/6)",
+      "status": "verified_downloadable"
+    },
+    {
+      "file": "secure-linux-x86_64-static",
+      "href": "/downloads/secure-linux-x86_64-static",
+      "sizeBytes": 1011112,
+      "sha256": "52eba0f07441c13151351b5c3cc2e9cc6188bad618742433ac5b980318efb74a",
+      "packageArtifact": {
+        "file": "secure-v1.1.0-linux-x86_64-static.tar.gz",
+        "href": "/downloads/secure-v1.1.0-linux-x86_64-static.tar.gz",
+        "sizeBytes": 447184,
+        "sha256": "8b32077ec1175307bf081d58763affcfee0de2ff7a7630d99b9a4fa4dd358f72"
+      },
+      "os": "Linux",
+      "arch": "x86_64 (Static Portable)",
+      "linking": "Static ELF64 (zero runtime shared library dependencies)",
+      "selfTest": "PASS (6/6)",
+      "status": "verified_downloadable"
+    }
+  ],
+  "developerSourceArchive": {
+    "file": "secure-v1.1.0-source.tar.gz",
+    "href": "/downloads/secure-v1.1.0-source.tar.gz",
+    "sizeBytes": 46690,
+    "sha256": "f238e5e4ccdec8a2b956077c429eed9b91037edceacdf7d14d80c3226f9a801c"
+  },
+  "ciReleaseTargets": [
+    {
+      "os": "Windows",
+      "arch": "x64",
+      "binaryName": "secure-windows-x64.exe",
+      "status": "ci_only",
+      "workflowJob": "build-windows (x64)",
+      "blocker": "x86_64-w64-mingw32-gcc not installed in offline sandbox container"
+    },
+    {
+      "os": "Windows",
+      "arch": "ARM64",
+      "binaryName": "secure-windows-arm64.exe",
+      "status": "ci_only",
+      "workflowJob": "build-windows (arm64)",
+      "blocker": "aarch64-w64-mingw32 cross-compiler not installed in offline sandbox container"
+    },
+    {
+      "os": "Windows",
+      "arch": "x86",
+      "binaryName": "secure-windows-x86.exe",
+      "status": "ci_only",
+      "workflowJob": "build-windows (x86)",
+      "blocker": "i686-w64-mingw32-gcc not installed in offline sandbox container"
+    },
+    {
+      "os": "Linux",
+      "arch": "ARM64",
+      "binaryName": "secure-linux-arm64",
+      "status": "ci_only",
+      "workflowJob": "build-linux (arm64)",
+      "blocker": "aarch64-linux-gnu-gcc & qemu-aarch64-static absent in offline sandbox container"
+    },
+    {
+      "os": "Linux",
+      "arch": "x86 (32-bit)",
+      "binaryName": "secure-linux-x86",
+      "status": "ci_only",
+      "workflowJob": "build-linux (x86)",
+      "blocker": "32-bit multilib libc/crt objects (Scrt1.o, crti.o) not installed in container"
+    },
+    {
+      "os": "macOS",
+      "arch": "Intel x86_64 / ARM64 / Universal2",
+      "binaryName": "secure-macos-universal2",
+      "status": "ci_only",
+      "workflowJob": "build-macos",
+      "blocker": "Requires macOS runner with Apple Clang, Darwin SDK, and lipo"
+    },
+    {
+      "os": "Android",
+      "arch": "arm64-v8a / armeabi-v7a / x86 / x86_64 + JNI",
+      "binaryName": "secure + libsecure_jni.so",
+      "status": "ci_only",
+      "workflowJob": "build-android",
+      "blocker": "Requires Android NDK r27+ & SDK (JNI bridge provided under android/)"
+    }
+  ]
+}

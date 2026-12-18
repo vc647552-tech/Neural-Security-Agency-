@@ -1,11 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
 import {
   generateSafeDocId,
   SAFE_ID_PATTERN,
   validateInquiryDraft,
   validateReportDraft,
 } from './validation';
+import {
+  DEVELOPER_SOURCE_ARCHIVE,
+  VERIFIED_LOCAL_BINARIES,
+} from '../data/releases';
 
 test('generateSafeDocId produces blueprint-compliant IDs', () => {
   const id = generateSafeDocId('report');
@@ -56,4 +63,33 @@ test('validateInquiryDraft rejects bad email or short summary and accepts valid 
     scopeSummary: 'Evaluating air-gapped C17 scanner deployment across 40 Linux and Windows hosts.',
   });
   assert.equal(ok.valid, true);
+});
+
+test('all downloadable binaries & packages exist on disk with exact SHA-256, byte count, and zero build scripts', () => {
+  const downloadsDir = path.resolve(process.cwd(), 'website/public/downloads');
+  const filesOnDisk = fs.readdirSync(downloadsDir);
+
+  for (const fname of filesOnDisk) {
+    assert.equal(/\.(bat|cmd|sh)$/i.test(fname), false, `Build script must not appear in downloads: ${fname}`);
+  }
+
+  for (const item of VERIFIED_LOCAL_BINARIES) {
+    const binPath = path.join(downloadsDir, item.filename);
+    const binBuf = fs.readFileSync(binPath);
+    assert.equal(binBuf.length, item.binarySizeBytes);
+    const binHash = crypto.createHash('sha256').update(binBuf).digest('hex');
+    assert.equal(binHash, item.binarySha256);
+
+    const pkgPath = path.join(downloadsDir, item.packageFilename);
+    const pkgBuf = fs.readFileSync(pkgPath);
+    assert.equal(pkgBuf.length, item.packageSizeBytes);
+    const pkgHash = crypto.createHash('sha256').update(pkgBuf).digest('hex');
+    assert.equal(pkgHash, item.packageSha256);
+  }
+
+  const srcPath = path.join(downloadsDir, DEVELOPER_SOURCE_ARCHIVE.filename);
+  const srcBuf = fs.readFileSync(srcPath);
+  assert.equal(srcBuf.length, DEVELOPER_SOURCE_ARCHIVE.sizeBytes);
+  const srcHash = crypto.createHash('sha256').update(srcBuf).digest('hex');
+  assert.equal(srcHash, DEVELOPER_SOURCE_ARCHIVE.sha256);
 });
